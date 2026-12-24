@@ -13,6 +13,8 @@
 | 证明变更可靠 | [quality](skills/quality/SKILL.md) | 只审查订阅器，重连会不会重复注册？给出代码证据和模拟用例，不改文件。 |
 | 定位已经发生的问题 | [troubleshooting](skills/troubleshooting/SKILL.md) | D1 等待动作 17，但日志只有回显 16。最后能确认到哪？下一步先看什么？ |
 
+新项目默认由一个 `Backend` 对接多个 `Edge` 实例，每个实例绑定一台机器。各实例共用发布包，启动时按配置选择机型业务和驱动。参见[项目结构与对象职责](skills/architecture/references/system-design/boundaries.md)和[机型装配](skills/development/references/device-integration/drivers.md)。
+
 新项目推荐先做「一条模拟观测 → 当前状态 → 查询显示 → 测试」，再加模拟动作。旧项目先固定输入输出，按需求提取一个规则，不顺手全库格式化。重试、补传、性能调优等留到有实际需求时；真实控制不能省略授权、目标校验、互斥和反馈证据。
 
 从 Java 转 C# 可先读 [C# 写法](skills/development/references/languages/csharp/conventions.md)、[工程组织](skills/development/references/engineering/implementation.md) 和 [格式与命名示例](skills/development/assets/editorconfig/.editorconfig.example)。示例不会自动覆盖项目的编译或编辑器配置。
@@ -66,6 +68,6 @@ dotnet test ./tests/Skills.Tests
 
 若修改 GitHub 安装入口，另用 Node.js 运行 `node --test tests/install.test.cjs`，覆盖预览、单包、整批复制及跨目录冲突。
 
-测试内容：[独立包检查](tests/Skills.Tests/SkillPackageTests.cs)、[C42 命令阶段示例](examples/Station/CommandProgress.cs)、[阶段断言](tests/Skills.Tests/CommandProgressTests.cs)、临时项目复制与冲突保护。另见 [路由与人工验收](tests/routing.md)。示例不是控制程序，不能证明真实设备只动作一次。
+测试内容：[独立包检查](tests/Skills.Tests/SkillPackageTests.cs)、[C42 命令阶段示例](examples/Backend/CommandProgress.cs)、[阶段断言](tests/Skills.Tests/CommandProgressTests.cs)、临时项目复制与冲突保护。另见 [路由与人工验收](tests/routing.md)。示例不是控制程序，不能证明真实设备只动作一次。
 
 [变更记录](CHANGELOG.md) · [如何补充规范](CONTRIBUTING.md)

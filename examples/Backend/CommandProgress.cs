@@ -1,4 +1,4 @@
-namespace Station;
+namespace Backend;
 
 /// <summary>离线教学模型：只解释一条命令的证据，不负责发送、占用或结算。</summary>
 public sealed class CommandProgress(string deviceId, string commandId, int actionNumber)

@@ -2,7 +2,58 @@
 
 先确认台账与实际能力的交集，再按机型和协议版本装配模块。只有编码不同就替换驱动；握手不同就替换机型处理器；若新机型只能证明接收而旧机型能证明完成，先重新确认业务契约。未知型号仅开放诊断，不回退到默认写驱动。
 
-一机一实例时，分别配置边缘身份、设备、仓、连接、客户端凭据与本地目录。每实例独占读写循环、队列、等待表、计数器和缓存。切换写入者先隔离旧实例，不能靠不同客户端 ID 保证单写。
+默认一个 Backend 对接多个 Edge，每个实例绑定一台机器。分别配置边缘身份、设备、仓、连接、客户端凭据与本地目录。每实例独占读写循环、队列、等待表、计数器和缓存。切换写入者先隔离旧实例，不能靠不同客户端 ID 保证单写。
+
+## 同一份 Edge 如何运行不同机型
+
+部署同一个 Edge 发布包，每个实例只有一份生效的 `appsettings.json`。下面是虚构的离线配置，键值由项目约定。
+
+```json
+{
+  "Edge": {
+    "EdgeId": "E01",
+    "DeviceId": "D01",
+    "MachineType": "Scraper",
+    "Driver": "SimulatorV1"
+  }
+}
+```
+
+| EdgeId / DeviceId | MachineType | Driver | 负责解释观测的对象 | 离线验收样本 |
+|---|---|---|---|---|
+| E01 / D01 | Scraper | SimulatorV1 | ScraperMachine（刮板机） | 链速 0.8 m/s |
+| E02 / D02 | Thrower | SimulatorV1 | ThrowerMachine（抛料机） | 抛轮转速 600 rpm |
+| E03 / D03 | ShipLoader | SimulatorV1 | ShipLoaderMachine（装船机） | 臂架伸出长度 12.3 m |
+
+1. 在 `Program.cs` 读取 `Edge` 配置节，绑定到强类型对象。校验必填项，对照独立台账核实实例、设备、机型和允许的驱动组合。实例身份只用于绑定，禁止按设备编号猜机型。配置变动在重新装配后生效，运行中不热切换目标。
+2. 按 `Driver` 选择协议适配器。适配器负责读取与解码，返回带身份、单位、质量和时间的观测。按 `MachineType` 选择业务对象，由它维护本机业务状态。两种选择独立，同一种驱动可以服务多个机型。
+3. Worker 只协调采集和上报。不同机型通过共同的观测行为协作，机型独有能力留在各自模块。禁止在 Worker、MQTT 回调和 Backend 各写一份机型分支。未知机型、驱动或绑定冲突要指出字段并拒绝装配相关业务，不默认选第一台机器。保留独立诊断、已有监测和授权停止路径。
+
+下面是启动装配和一次只读采集的 C# 片段。类型由项目提供，`options` 已通过上述校验，`sample` 来自绑定设备。启动代码只执行一次。
+
+```csharp
+var driver = drivers.Create(options.Driver, options.DeviceId);
+IMachine machine = options.MachineType switch
+{
+    "Scraper" => new ScraperMachine(options.DeviceId),
+    "Thrower" => new ThrowerMachine(options.DeviceId),
+    "ShipLoader" => new ShipLoaderMachine(options.DeviceId),
+    _ => throw new InvalidOperationException("未知 Edge:MachineType")
+};
+
+// 将已装配的 driver 和 machine 注入 Worker。以下是每轮采集的主体。
+var sample = await driver.ReadAsync(cancellationToken);
+var snapshot = machine.Observe(sample);
+await publisher.PublishAsync(snapshot, cancellationToken);
+```
+
+同一观测入口允许不同业务规则。例如装船机对象维护臂架伸出长度的最后有效值，抛料机对象维护抛轮转速。对象只接受匹配本机与属性的观测，避免用一个含所有机型可空字段的大类。纯字节换算仍可用函数。
+
+**验证改动范围**
+
+- 分别用表中三份配置和匹配样本运行同一发布包，断言每次只有对应对象收到观测，快照携带正确的设备、属性、单位和值。把 D02 样本送给 D01 时，D01 状态不变。
+- 再加一台刮板机，只新增台账与独立实例配置。新增未支持的机型时，补机型类、启动处映射和样本测试。仅在协议或上报语义发生变化时扩展驱动或契约。
+- 把 E01 的机型误填为已知的 `Thrower`，即使该类存在也必须因台账不匹配而拒绝。再测一个未知键，两次均不创建业务采集循环。
 
 ## 先定义一个字段，再做换算
 

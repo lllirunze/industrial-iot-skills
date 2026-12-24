@@ -12,6 +12,8 @@ description: 在已有工业数字孪生、IoT 与机械控制契约内实现功
 3. **新功能先跑通一条正向链路。** 从最小输入走到用户能观察的结果，补一条对应测试。保留契约、数据正确性和机械安全所需的约束。没有明确要求或已观察到的问题，就停在这里，不预加重试、补偿、缓存或通用框架。专题资料按本次需求选用。
 4. **修缺陷或补 DFX 时仍做最小改动。** 先用离线样本复现，或用明确的验收指标建立基线。找到最先偏离预期的位置，只在负责该行为的模块修正。复跑原正向用例和新增回归用例，达标即停。验证前核对连接目标和隔离方式，真实资源改用替身。
 
+按面向对象方式实现。业务对象封装状态和改变状态的规则，用例协调对象，Worker 只负责触发与转交。新项目默认一个 `Backend` 对接多个单机 `Edge` 实例。实现 Edge 时先读下方「设备接入」，在启动处按配置组合机型对象和驱动，避免在各处判断机型。
+
 新业务类和对应测试分别放在同名文件里。让命名说明做什么，注释解释约束来源和误改后果。修改规则时同步更新相关注释。
 
 **机械安全边界**：默认离线，不连接真实设备、生产库或消息代理，不下发、重发或复位。点位、身份、绑定、权限、模式、反馈新鲜度或占用不明时阻止新启动，保留授权停止、监测与故障处置路径。不得绕过联锁；普通软件停止不能替代独立安全系统或急停。断线、超时、取消等待不证明机械已停，保留未决状态和占用，先对账。
@@ -22,7 +24,7 @@ description: 在已有工业数字孪生、IoT 与机械控制契约内实现功
 
 - 模块归属、参数、状态与异常：[工程组织](references/engineering/implementation.md)
 - Java 转 C#、命名、注释、异步与依赖注入：[C# 写法](references/languages/csharp/conventions.md)；需要自动检查时才取 [可合并的 .editorconfig 示例](assets/editorconfig/.editorconfig.example)
-- 机型装配、驱动与报文：[设备接入](references/device-integration/drivers.md)
+- Edge 配置、机型装配、驱动与报文：[设备接入](references/device-integration/drivers.md)
 - 发布订阅、去重、回显匹配：[消息处理](references/messaging/receipts.md)
 - ORM、建库、种子、并发更新与恢复：[持久化](references/persistence/transactions.md)
 - 命令关联、日志落点与抓帧：[可观测性](references/observability/events.md)
