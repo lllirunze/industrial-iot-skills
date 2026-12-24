@@ -44,6 +44,7 @@ IMachine machine = options.MachineType switch
 };
 
 // 将已装配的 driver、protocol 和 machine 注入 Worker。以下是每轮采集的主体。
+// 轮询示例中，ReadAsync 通过连接的统一接收入口取得匹配帧。
 var frame = await driver.ReadAsync(protocol.ReadPlan, cancellationToken);
 var sample = protocol.Decode(frame);
 var snapshot = machine.Observe(sample);
@@ -82,6 +83,14 @@ public static class PositionCodec
 ```
 
 对照独立字节样本：`00 7B` → 12.3 m，`00 00` → 0 m，`FF FF` 或少一字节 → 缺测，外围分别记录原因。仅做往返测试可能让两端一起写错。下行在 Protocols 内只缩放一次，12.34 m 未约定舍入时拒绝，不能截断或夹值。
+
+## Edge 与 PLC 的双向 TCP
+
+先从协议确认建连方、帧边界、请求应答和主动上报能力。机型决定业务行为，TCP 客户端或服务端角色由连接配置决定。每个连接只设一个读循环，避免命令处理器与采集任务争读同一字节流。
+
+- **下行**。MQTT 适配器将已验证的消息交给机型用例。机型对象核对能力和状态，Protocol 按版本编码，Driver 负责 TCP 写入。只在本机写入完成后报告该阶段，不从发送成功推断 PLC 接受。
+- **上行**。Driver 收到字节后按 Protocol 的帧规则提取完整帧。将独立观测交给机型对象，按[消息映射](../messaging/receipts.md)发布。应答须按本机、会话和协议关联字段匹配原请求，不把下一帧直接当作该命令的应答。仅支持轮询时由采集用例发起读请求，复用同一个接收入口。
+- **离线验证**。把一条主动上报帧拆成两段，第二段后紧跟一条应答。首段不产生业务事件，后续应各解析一次。若协议没有可靠关联字段，先确认允许的在途请求数，不能猜测反馈归属。
 
 ## 连接生命周期
 

@@ -12,6 +12,12 @@
 
 没有接受回执的协议就省略该阶段，不能伪造。超时表示结果待核对，不是「确定未执行」。每次迁移写出前态、事件、守卫、后态、副作用和重复时行为。完成按实际覆盖范围结算，不以计划替代事实。
 
+## REST 请求与异步命令
+
+以下路径为示例，优先沿用项目已有接口。前端或 Unity 通过 `POST /api/devices/{deviceId}/commands` 提交业务意图。Backend 确认受理并提交命令记录后，可返回 [HTTP 202 Accepted](https://www.rfc-editor.org/rfc/rfc9110.html#section-15.3.3)、命令号和状态查询地址。只有待发记录已提交时才标记入队。HTTP 请求结束后由消息链路推进状态，数据库事务不跨越 MQTT 或 TCP 等待。
+
+例如 `GET /api/commands/C42` 只返回 Backend 已有证据。若 D1 的本机写入回执已提交，期望动作 17 仅见 16，则返回 `WrittenLocally`，接受仍未确认。若写入仅见于 Edge 本地日志，Backend 不得自行推进阶段。
+
 ## Backend 与 Edge 的 MQTT 消息契约
 
 普通订阅可让多个匹配的客户端分别收到消息。共享订阅由组内成员分担消息，不能按设备绑定挑选执行者。参见 [MQTT 5.0 §4.8](https://docs.oasis-open.org/mqtt/mqtt/v5.0/os/mqtt-v5.0-os.html)。以下主题是项目示例，首版只读时仅需第一行。

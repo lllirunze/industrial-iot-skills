@@ -2,6 +2,19 @@
 
 先从一个成功用例倒推职责。例如“当前趟完成后只结算一次”：适配器读取回执，规则判断是否属于当前趟，用例协调事务，存储层保证只有一次提交。小功能用一个具名方法即可，跨调用需要保持一致的状态再封装成对象。
 
+## Backend 的 REST 入口
+
+在 `Backend/Api` 或已有业务模块的端点中处理身份上下文、路由、参数校验和响应映射。REST 与 MQTT 入口都调用业务用例，避免 Controller 直接发送 TCP 帧、订阅 MQTT 或拼接 SQL。默认不生成前端或 Unity 工程。
+
+| 示例请求 | 后端行为 |
+|---|---|
+| `GET /api/devices/D03/state` | 读取授权范围内的当前快照，返回属性、单位、质量与采样时间。没有数据时明确缺测 |
+| `GET /api/devices/D03/history?property=BoomExtension&from=...&to=...` | 校验设备权限和时间范围，调用[时序查询](../persistence/transactions.md)，不改变当前状态 |
+| `POST /api/devices/D1/commands` | 转交命令用例校验授权、绑定、占用和业务条件。受理记录提交后可返回 202、命令号和查询地址，后续由[消息处理](../messaging/receipts.md)推进 |
+| `GET /api/commands/C42` | 核对访问权限，返回后端最后确认的阶段。不得因客户端轮询再次发布命令 |
+
+只做查询时不创建命令入口。离线测试用假发布器断言两类 GET 和命令轮询均无发布，提交失败时不返回已受理。
+
 ## 让对象维护自己的状态
 
 例如 Backend 的 `CommandProgress` 持有设备、命令、期望动作号和只读的当前阶段。调用者提交 `RecordLocalWrite()` 和 `ObserveAcceptance(...)` 等事实，由对象决定是否推进。若 Controller 和消息回调各自给 `Stage` 赋值，规则很容易分叉。测试直接给对象输入动作 17 的本机写入和回显 16，断言阶段仍为 `WrittenLocally`。
