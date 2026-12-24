@@ -5,11 +5,11 @@
 ```mermaid
 flowchart LR
     M[现场设备与传感器] --> E[Edge · 单机采集与协议适配]
-    E --> T[Backend · 质量判断和当前视图]
+    E -->|MQTT telemetry| T[Backend · 质量判断和当前视图]
     T --> U[看板 / 三维 / 查询 API]
     T --> H[历史记录] --> R[隔离回放]
     U -.请求.-> A[Backend · 授权与资源占用]
-    A -.定向命令.-> E
+    A -.MQTT commands.-> E
     E -.协议写入.-> M
 ```
 
@@ -22,29 +22,31 @@ flowchart LR
 ```text
 src/
   Backend/
+    Messaging/Mqtt/          订阅观测和回执，按需发布命令
     Positions/               位置状态、更新规则和只读查询
     Dispatch/                有调度需求才加任务和占用规则
   Edge/
-    Program.cs               读取本实例配置，装配业务对象和驱动
+    Program.cs               读取本实例配置，装配机型、协议和驱动
     appsettings.json         部署时提供各实例的配置
     Machines/
       Scraper/               刮板机业务
       Thrower/               抛料机业务
       ShipLoader/            装船机业务
-    Drivers/                 协议编解码、物理量换算
-  Contracts/                 两端共享的版本化消息，按需建立
+    Protocols/               PLC 点表版本、字段编解码、单位换算与握手映射
+    Drivers/                 连接、底层通信与原始数据读写
+    Messaging/Mqtt/          发布观测和回执，按需订阅本机命令
 tests/
   Backend.Tests/Positions/
   Edge.Tests/Machines/
 ```
 
-Backend 和 Edge 可以各自构建部署。机型目录随 Edge 一起发布，无需为每台机器复制项目。两端通过约定的消息或 API 协作，避免互相引用对方的业务实现。仅验证一个离线属性时，可以先在测试进程内组合样本适配器和业务对象。
+Backend 和 Edge 可以各自构建部署。机型目录随 Edge 一起发布，无需为每台机器复制项目。两端各自接入 MQTT Broker，按[消息契约](../data-and-contracts/evidence.md)协作，避免互相引用业务实现。首版可将主题表与 JSON 样本放在仓库的 `docs/mqtt/`，两端测试读取同一份样本。仅验证一个离线属性时，可以先在测试进程内组合样本适配器和业务对象。
 
 ## 先画对象如何协作
 
 以显示设备位置为例，先确定谁能改变哪项事实，再决定文件名。
 
-1. Edge 驱动把协议字段转成带单位的观测。机型对象解释该观测在本机的业务含义，采集循环只调用已装配的对象。
+1. Edge 的 Driver 读取原始数据，Protocol 按点表版本解码成带单位的观测。机型对象解释该观测在本机的业务含义，采集循环只调用已装配的对象。
 2. Backend 按设备标识找到对应的 `DevicePosition`。对象通过 `Observe` 更新自身的质量、有效值与采样时间，只向外提供只读快照。让 API、定时器和消息回调直接改公开属性会绕过同一套规则。
 3. 查询入口把快照交给看板。若需要调度，由调度对象判断这份快照是否满足本次任务要求。驱动与数据库实现在启动处装配。简单的无状态换算可以保留为函数。
 
@@ -58,7 +60,9 @@ Backend 内部先按模块组织，出现独立发布或隔离需求时再拆分
 |---|---|---|
 | 加一台同型号刮板机 | 新实例的台账、绑定与配置 | Edge 发布包和原实例的状态 |
 | 新增装船机，沿用现有协议和观测契约 | Edge/Machines/ShipLoader、启动映射和对应测试 | 公共采集循环、已有机型、Backend 查询 |
-| 更换报文字节序，物理含义不变 | Edge/Drivers 中对应的解码器和样本测试 | 机型业务、调度判断 |
+| 更换报文字节序，物理含义不变 | Edge/Protocols 中对应的解码器和样本测试 | 机型业务、调度判断 |
+| 更换底层 PLC 通信库 | Edge/Drivers 和启动注册 | 点表、机型规则与 MQTT 消息 |
+| 更换 MQTT 客户端库 | 对应端的 Messaging/Mqtt 和启动注册 | 机型、PLC 点表、消息语义 |
 | 增加只读看板 | 新展示端复用位置查询 | 位置质量规则和写入入口 |
 
 若改动超出预期，先定位新增的依赖或契约变化，再用[十条核心架构原则](principles.md)判断是否需要调整职责。

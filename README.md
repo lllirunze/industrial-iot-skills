@@ -13,7 +13,7 @@
 | 证明变更可靠 | [quality](skills/quality/SKILL.md) | 只审查订阅器，重连会不会重复注册？给出代码证据和模拟用例，不改文件。 |
 | 定位已经发生的问题 | [troubleshooting](skills/troubleshooting/SKILL.md) | D1 等待动作 17，但日志只有回显 16。最后能确认到哪？下一步先看什么？ |
 
-新项目默认由一个 `Backend` 对接多个 `Edge` 实例，每个实例绑定一台机器。各实例共用发布包，启动时按配置选择机型业务和驱动。参见[十条核心架构原则](skills/architecture/references/system-design/principles.md)、[项目结构与对象职责](skills/architecture/references/system-design/boundaries.md)和[机型装配](skills/development/references/device-integration/drivers.md)。
+新项目默认由一个 `Backend` 对接多个 `Edge` 实例，每个实例绑定一台机器。各实例共用发布包，启动时按配置选择机型业务、PLC 点表协议和通信驱动。两端通过 MQTT 发布与订阅，先约定[消息契约](skills/architecture/references/data-and-contracts/evidence.md)，按需提取共享类型。参见[十条核心架构原则](skills/architecture/references/system-design/principles.md)、[项目结构与对象职责](skills/architecture/references/system-design/boundaries.md)和[机型装配](skills/development/references/device-integration/drivers.md)。
 
 新项目推荐先做「一条模拟观测 → 当前状态 → 查询显示 → 测试」，再加模拟动作。旧项目先固定输入输出，按需求提取一个规则，不顺手全库格式化。重试、补传、性能调优等留到有实际需求时；真实控制不能省略授权、目标校验、互斥和反馈证据。
 
