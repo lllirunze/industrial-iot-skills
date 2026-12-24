@@ -41,8 +41,14 @@ function install(args) {
   for (const name of names) {
     const destination = join(folder, name);
     if (!preview) {
+      // 独占创建技能目录，只向尚不存在的子路径复制，避免 cpSync 报 EEXIST。
       fs.mkdirSync(destination);
-      fs.cpSync(join(source, name), destination, { recursive: true, force: false, errorOnExist: true });
+      const bundle = join(source, name);
+      for (const entry of fs.readdirSync(bundle)) {
+        fs.cpSync(join(bundle, entry), join(destination, entry), {
+          recursive: true, force: false, errorOnExist: true,
+        });
+      }
     }
     console.log(preview ? '预览' : '已安装', destination);
   }

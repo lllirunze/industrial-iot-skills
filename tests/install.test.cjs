@@ -8,20 +8,24 @@ const { spawnSync } = require('node:child_process');
 test('项目安装、预览和跨目录冲突', t => {
   const cwd = fs.mkdtempSync(join(tmpdir(), 'iot skills-'));
   t.after(() => fs.rmSync(cwd, { recursive: true, force: true }));
-  const run = (...args) => {
-    const result = spawnSync(process.execPath, [join(__dirname, '../scripts/install.cjs'), ...args], { cwd });
-    return result.status;
+  const checkInstall = (expected, ...args) => {
+    const result = spawnSync(process.execPath, [join(__dirname, '../scripts/install.cjs'), ...args], {
+      cwd, encoding: 'utf8',
+    });
+    assert.ifError(result.error);
+    assert.equal(result.status, expected,
+      `install.cjs ${args.join(' ')} exited with ${result.status}\n${result.stderr}${result.stdout}`);
   };
 
-  assert.equal(run('--dry-run'), 0);
-  assert.equal(run('--unknown'), 1);
+  checkInstall(0, '--dry-run');
+  checkInstall(1, '--unknown');
   assert.deepEqual(fs.readdirSync(cwd), []);
-  assert.equal(run('--agents', 'development'), 0);
+  checkInstall(0, '--agents', 'development');
   const skill = join(cwd, '.agents/skills/development');
   assert.ok(fs.existsSync(join(skill, 'assets/editorconfig/.editorconfig.example')));
   fs.writeFileSync(join(skill, 'SKILL.md'), 'local');
-  assert.equal(run(), 1);
-  assert.equal(run('--agents'), 1);
+  checkInstall(1);
+  checkInstall(1, '--agents');
   assert.equal(fs.readFileSync(join(skill, 'SKILL.md'), 'utf8'), 'local');
   assert.deepEqual(fs.readdirSync(join(cwd, '.agents/skills')), ['development']);
   assert.ok(!fs.existsSync(join(cwd, '.dsh')));
@@ -29,9 +33,9 @@ test('项目安装、预览和跨目录冲突', t => {
   fs.renameSync(skill, join(cwd, 'backup'));
   const conflict = skill + '.md';
   fs.writeFileSync(conflict, 'local');
-  assert.equal(run(), 1);
+  checkInstall(1);
   fs.unlinkSync(conflict);
-  assert.equal(run(), 0);
+  checkInstall(0);
   assert.deepEqual(fs.readdirSync(join(cwd, '.dsh/skills')).sort(),
     ['architecture', 'development', 'quality', 'troubleshooting']);
 });
