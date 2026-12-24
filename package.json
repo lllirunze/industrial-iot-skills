@@ -1,0 +1,8 @@
+{
+  "name": "industrial-iot-skills",
+  "version": "0.1.0",
+  "private": true,
+  "bin": { "industrial-iot-skills": "scripts/install.cjs" },
+  "files": ["scripts/install.cjs", "skills"],
+  "engines": { "node": ">=18" }
+}

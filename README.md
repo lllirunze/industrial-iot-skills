@@ -17,7 +17,25 @@
 
 ## 在另一个项目中使用
 
-Windows PowerShell 7，在本仓库根目录运行，替换为已存在的目标项目根目录（Git 项目选含 `.git` 的目录）：
+### 从 GitHub 一条命令安装
+
+需要 Git 和带 npx 的 Node.js 18+。在**目标项目根目录**运行，默认把四个完整包安装到 DSH 的 `.dsh/skills/`。
+
+```sh
+npx --yes "github:lllirunze/industrial-iot-skills#master"
+```
+
+使用 Codex 时改用下面这条，写入项目的 `.agents/skills/`。这里以只装架构和开发为例，去掉末尾两个名称可安装全部。
+
+```sh
+npx --yes "github:lllirunze/industrial-iot-skills#master" --agents architecture development
+```
+
+两条命令按宿主选一条。末尾加 `--dry-run` 只预览目标路径，npx 仍会下载并执行仓库代码。仅对可信版本运行。维护者将 `package.json`、`scripts/install.cjs` 和 `skills/` 一起推到 `master` 即可，无需发布 npm 包。团队要复现同一版本时，将 `#master` 替换为含安装入口的完整提交哈希。
+
+### 从本地副本离线安装
+
+PowerShell 7，在本仓库根目录运行，替换为已存在的目标项目根目录（Git 项目选含 `.git` 的目录）：
 
 ```powershell
 $project = 'D:\Code\MyTwin'
@@ -25,7 +43,11 @@ $project = 'D:\Code\MyTwin'
 ./scripts/Copy-Skills.ps1 -Project $project
 ```
 
-只选开发技能时，用 `./scripts/Copy-Skills.ps1 -Project $project -Name development` **替代**最后一行。脚本只复制完整包到目标的 `.dsh/skills/`，不联网、不改全局设置。两处项目技能目录有同名目录或同名 Markdown 时整批停止；不同文件名但同名元数据、用户级和自定义技能需另核对。脚本非事务性，磁盘错误后先核对已复制内容。
+只选开发技能时，用 `./scripts/Copy-Skills.ps1 -Project $project -Name development` **替代**最后一行。脚本只复制完整包到目标的 `.dsh/skills/`，不联网、不改全局设置。
+
+### 冲突与升级
+
+两种安装方式都会预检 `.dsh/skills/` 和 `.agents/skills/`。有同名目录或同名 Markdown 时整批停止；不同文件名但同名元数据、用户级和自定义技能需另核对。脚本非事务性，磁盘错误后先核对已复制内容。
 
 在目标项目启动会话，核对可用技能名，再问「使用 development，仅解释缺测和零值如何区分，不改文件」。预期能说明可空值、质量和测试样本。DSH Desktop 0.3.0-rc.5 已在本仓库通过项目级 `.dsh/skills` 目录联接发现并加载四个入口；该本地联接不入库。新克隆仓库只有源码，按上述步骤复制使用。其他宿主和远程 CLI 未验证。
 
@@ -39,6 +61,8 @@ $project = 'D:\Code\MyTwin'
 dotnet test ./tests/Skills.Tests
 ./tests/Copy-Skills.Tests.ps1
 ```
+
+若修改 GitHub 安装入口，另用 Node.js 运行 `node --test tests/install.test.cjs`，覆盖预览、单包、整批复制及跨目录冲突。
 
 测试内容：[独立包检查](tests/Skills.Tests/SkillPackageTests.cs)、[C42 命令阶段示例](examples/Station/CommandProgress.cs)、[阶段断言](tests/Skills.Tests/CommandProgressTests.cs)、临时项目复制与冲突保护。另见 [路由与人工验收](tests/routing.md)。示例不是控制程序，不能证明真实设备只动作一次。
 
