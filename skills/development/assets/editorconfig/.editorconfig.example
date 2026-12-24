@@ -1,0 +1,29 @@
+# 新项目建议；已有工程只合并选中的项，不覆盖原有配置。
+[*.cs]
+charset = utf-8
+indent_style = space
+indent_size = 4
+insert_final_newline = true
+trim_trailing_whitespace = true
+csharp_new_line_before_open_brace = all
+csharp_prefer_braces = true:suggestion
+csharp_preserve_single_line_statements = false
+
+dotnet_naming_rule.iot_interfaces.symbols = iot_interfaces
+dotnet_naming_rule.iot_interfaces.style = iot_interface_style
+dotnet_naming_rule.iot_interfaces.severity = suggestion
+dotnet_naming_symbols.iot_interfaces.applicable_kinds = interface
+dotnet_naming_style.iot_interface_style.required_prefix = I
+dotnet_naming_style.iot_interface_style.capitalization = pascal_case
+
+dotnet_naming_rule.iot_members.symbols = iot_members
+dotnet_naming_rule.iot_members.style = iot_pascal
+dotnet_naming_rule.iot_members.severity = suggestion
+dotnet_naming_symbols.iot_members.applicable_kinds = class, struct, enum, delegate, method, property, event
+dotnet_naming_style.iot_pascal.capitalization = pascal_case
+
+dotnet_naming_rule.iot_arguments.symbols = iot_arguments
+dotnet_naming_rule.iot_arguments.style = iot_camel
+dotnet_naming_rule.iot_arguments.severity = suggestion
+dotnet_naming_symbols.iot_arguments.applicable_kinds = parameter, local
+dotnet_naming_style.iot_camel.capitalization = camel_case
