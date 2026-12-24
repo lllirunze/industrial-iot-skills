@@ -11,9 +11,9 @@
 | `GET /api/devices/D03/state` | 读取授权范围内的当前快照，返回属性、单位、质量与采样时间。没有数据时明确缺测 |
 | `GET /api/devices/D03/history?property=BoomExtension&from=...&to=...` | 校验设备权限和时间范围，调用[时序查询](../persistence/transactions.md)，不改变当前状态 |
 | `POST /api/devices/D1/commands` | 转交命令用例校验授权、绑定、占用和业务条件。受理记录提交后可返回 202、命令号和查询地址，后续由[消息处理](../messaging/receipts.md)推进 |
-| `GET /api/commands/C42` | 核对访问权限，返回后端最后确认的阶段。不得因客户端轮询再次发布命令 |
+| `GET /api/commands/C42` | 核对访问权限，返回后端最后确认的阶段。进度变化通过 SignalR 推送 |
 
-只做查询时不创建命令入口。离线测试用假发布器断言两类 GET 和命令轮询均无发布，提交失败时不返回已受理。
+只做查询时不创建命令入口。离线测试用假发布器断言所有 GET 均不发布命令，提交失败时不返回已受理。
 
 ## 让对象维护自己的状态
 

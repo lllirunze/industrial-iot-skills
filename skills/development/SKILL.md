@@ -14,7 +14,7 @@ description: 在已有工业数字孪生、IoT 与机械控制契约内实现功
 
 按面向对象方式实现。修改业务规则前先定位已有实现，跨模块通过明确入口调用，不引入反向依赖或循环依赖。业务对象封装状态和改变状态的规则，用例协调对象，Worker 只负责触发与转交。
 
-默认只实现一个 `Backend` 和多个单机 `Edge` 实例。Backend 向前端和 Unity 提供 REST API，负责 PostgreSQL 与 TimescaleDB 的写入、处理和查询。Edge 通过 TCP 收发 PLC 报文。实现 Edge 时先读下方「设备接入」，在启动处按配置组合机型对象、PLC 协议和驱动。Backend 和 Edge 通过各自的 Messaging/Mqtt 适配器发布与订阅，业务对象只处理业务数据。
+默认只实现一个 `Backend` 和多个单机 `Edge` 实例。Backend 向前端和 Unity 提供 REST API 和 SignalR 实时推送，负责 PostgreSQL 与 TimescaleDB 的写入、处理和查询。Edge 通过 TCP 收发 PLC 报文。实现 Edge 时先读下方「设备接入」，在启动处按配置组合机型对象、PLC 协议和驱动。Backend 和 Edge 通过各自的 Messaging/Mqtt 适配器发布与订阅，业务对象只处理业务数据。
 
 新业务类和对应测试分别放在同名文件里。让命名说明做什么，注释解释约束来源和误改后果。修改规则时同步更新相关注释。
 
@@ -27,6 +27,7 @@ description: 在已有工业数字孪生、IoT 与机械控制契约内实现功
 - REST 入口、用例、对象与状态：[工程组织](references/engineering/implementation.md)
 - Java 转 C#、命名、注释、异步与依赖注入：[C# 写法](references/languages/csharp/conventions.md)；需要自动检查时才取 [可合并的 .editorconfig 示例](assets/editorconfig/.editorconfig.example)
 - TCP 双向收发、Machines、Protocols 与 Drivers：[设备接入](references/device-integration/drivers.md)
+- 前端与 Unity 实时更新、订阅授权、快照衔接：[SignalR 推送](references/messaging/signalr.md)
 - MQTT 消息映射、订阅、去重与回显匹配：[消息处理](references/messaging/receipts.md)
 - PostgreSQL、TimescaleDB、事务与恢复：[持久化](references/persistence/transactions.md)
 - 命令关联、日志落点与抓帧：[可观测性](references/observability/events.md)

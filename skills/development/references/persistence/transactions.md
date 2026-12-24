@@ -4,7 +4,7 @@
 
 ## Backend 维护 PostgreSQL 与 TimescaleDB
 
-新项目默认在同一 PostgreSQL 数据库中使用 TimescaleDB 扩展。由 Backend 的业务用例决定写什么，`Persistence` 负责映射、参数化查询和事务。Edge 只通过 MQTT 上报，前端和 Unity 只调用 REST API。沿用既有数据库布局，建表前核对扩展版本和迁移方式。
+新项目默认在同一 PostgreSQL 数据库中使用 TimescaleDB 扩展。由 Backend 的业务用例决定写什么，`Persistence` 负责映射、参数化查询和事务。Edge 只通过 MQTT 上报，前端和 Unity 通过 REST 查询、通过 SignalR 接收更新，均不直连数据库。沿用既有数据库布局，建表前核对扩展版本和迁移方式。
 
 | 用途 | 建议存储 | 读写规则 |
 |---|---|---|
