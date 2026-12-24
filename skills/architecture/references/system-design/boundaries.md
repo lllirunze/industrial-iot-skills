@@ -30,7 +30,7 @@ src/
     appsettings.json         部署时提供各实例的配置
     Machines/
       Scraper/               刮板机业务
-      Thrower/               抛料机业务
+      Discharger/            抛料机业务
       ShipLoader/            装船机业务
     Protocols/               PLC 点表版本、字段编解码、单位换算与握手映射
     Drivers/                 连接、底层通信与原始数据读写

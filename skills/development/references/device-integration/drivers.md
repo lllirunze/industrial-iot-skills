@@ -23,7 +23,7 @@
 | EdgeId / DeviceId | MachineType | Protocol / Driver | 负责解释观测的对象 | 离线验收样本 |
 |---|---|---|---|---|
 | E01 / D01 | Scraper | ScraperV1 / SimulatorV1 | ScraperMachine（刮板机） | 链速 0.8 m/s |
-| E02 / D02 | Thrower | ThrowerV1 / SimulatorV1 | ThrowerMachine（抛料机） | 抛轮转速 600 rpm |
+| E02 / D02 | Discharger | DischargerV1 / SimulatorV1 | DischargerMachine（抛料机） | 抛轮转速 600 rpm |
 | E03 / D03 | ShipLoader | ShipLoaderV1 / SimulatorV1 | ShipLoaderMachine（装船机） | 臂架伸出长度 12.3 m |
 
 1. 在 `Program.cs` 读取 `Edge` 配置节，绑定到强类型对象。校验必填项，对照独立台账核实实例、设备、机型、点表版本与驱动的允许组合。实例身份只用于绑定，禁止按设备编号猜机型。配置变动在重新装配后生效，运行中不热切换目标。
@@ -38,7 +38,7 @@ var protocol = protocols.Create(options.Protocol);
 IMachine machine = options.MachineType switch
 {
     "Scraper" => new ScraperMachine(options.DeviceId),
-    "Thrower" => new ThrowerMachine(options.DeviceId),
+    "Discharger" => new DischargerMachine(options.DeviceId),
     "ShipLoader" => new ShipLoaderMachine(options.DeviceId),
     _ => throw new InvalidOperationException("未知 Edge:MachineType")
 };
@@ -56,7 +56,7 @@ await publisher.PublishAsync(snapshot, cancellationToken);
 
 - 分别用表中三份配置和匹配样本运行同一发布包，断言每次只有对应对象收到观测，快照携带正确的设备、属性、单位和值。把 D02 样本送给 D01 时，D01 状态不变。
 - 再加一台刮板机，只新增台账与独立实例配置。新增未支持的机型时，补机型类、启动处映射和样本测试。点表变化改 Protocols，通信库变化改 Drivers，上报语义变化再调整消息契约。
-- 把 E01 的机型误填为已知的 `Thrower`，即使该类存在也必须因台账不匹配而拒绝。再测未知协议键及已知但不兼容的 `Scraper` + `ShipLoaderV1`，均不创建业务采集循环。
+- 把 E01 的机型误填为已知的 `Discharger`，即使该类存在也必须因台账不匹配而拒绝。再测未知协议键及已知但不兼容的 `Scraper` + `ShipLoaderV1`，均不创建业务采集循环。
 
 ## 先定义一个字段，再做换算
 
