@@ -28,7 +28,7 @@
 
 ## 从仓库根目录验证
 
-需要兼容 .NET 8 的 SDK、.NET 8 运行时和 PowerShell 7。首次还原需要 NuGet 包源或缓存。
+测试项目跟随当前 .NET SDK 主版本，CI 覆盖 .NET 8 和 10。复制测试需要 PowerShell 7。首次还原需要 NuGet 包源或缓存。
 
 ```sh
 dotnet test ./tests/Skills.Tests

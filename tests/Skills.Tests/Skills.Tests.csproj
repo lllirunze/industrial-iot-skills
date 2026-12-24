@@ -1,6 +1,7 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
-    <TargetFramework>net8.0</TargetFramework>
+    <!-- 测试宿主跟随当前 SDK，不约束安装技能的业务项目。 -->
+    <TargetFramework>net$(NETCoreSdkVersion.Split('.')[0]).0</TargetFramework>
     <ImplicitUsings>enable</ImplicitUsings>
     <Nullable>enable</Nullable>
     <IsPackable>false</IsPackable>

@@ -1,6 +1,6 @@
 # C#：从调用处读懂业务
 
-先读目标项目的 SDK、可空设置、分析器和相邻代码。以下是新代码起点，不是要求给旧库集体改名。
+先从项目目录核对 `global.json` 和 `dotnet --version`，再看项目文件与 `Directory.Build.props` 中生效的 `TargetFramework` / `TargetFrameworks`、`LangVersion`、可空设置和分析器。即使用 SDK 10 构建 `net8.0`，也要按 `net8.0` 选择可用 API。多目标项目逐个验证受影响的目标，未经要求不升级框架。以下是新代码起点，不是要求给旧库集体改名。
 
 ## 命名与注释
 

@@ -1,5 +1,7 @@
 # Industrial IoT Skills · 中文预览版 0.1.0
 
+[![CI](https://github.com/lllirunze/industrial-iot-skills/actions/workflows/ci.yml/badge.svg?branch=master)](https://github.com/lllirunze/industrial-iot-skills/actions/workflows/ci.yml)
+
 给从零建设或接手 C# 工业数字孪生项目的开发者。四个 Skill 各自独立，用项目事实回答问题，不内置现场点表。**先跑通一个可观察的结果，再按风险加固。**
 
 ## 从一句需求开始
@@ -55,7 +57,7 @@ $project = 'D:\Code\MyTwin'
 
 ## 离线验证
 
-需要 .NET 8 SDK 或兼容 SDK、.NET 8 运行时及 PowerShell 7。首次还原需要 NuGet 包源或本地缓存。无需现场连接。
+安装技能无需 .NET。运行仓库测试时，测试项目跟随当前 SDK 的主版本，例如 SDK 10 对应 `net10.0`。CI 分别验证 .NET 8 和 10，其他版本可在本地试跑。复制测试需要 PowerShell 7。首次还原需要 NuGet 包源或本地缓存。无需现场连接。
 
 ```powershell
 dotnet test ./tests/Skills.Tests

@@ -1,0 +1,52 @@
+name: CI
+
+on:
+  push:
+    branches: [master]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  dotnet:
+    strategy:
+      fail-fast: false
+      matrix:
+        sdk: ['8.0', '10.0']
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-dotnet@v5
+        id: sdk
+        with:
+          dotnet-version: '${{ matrix.sdk }}.x'
+
+      - name: 检查技能包和命令阶段
+        run: |
+          dotnet new globaljson --sdk-version "${{ steps.sdk.outputs.dotnet-version }}" --roll-forward disable
+          dotnet --version
+          dotnet test ./tests/Skills.Tests --framework net${{ matrix.sdk }}
+
+  installers:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@v6
+        with:
+          node-version: '24'
+
+      - name: 测试 PowerShell 离线复制
+        run: pwsh -NoProfile -File ./tests/Copy-Skills.Tests.ps1
+
+      - name: 测试 Node.js 安装入口
+        run: node --test tests/install.test.cjs
