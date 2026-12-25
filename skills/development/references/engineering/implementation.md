@@ -95,7 +95,7 @@ Edge 通过组合复用驱动，通过多态替换机型行为。避免把所有
 | 文件 | 调用位置 | 转换示例 |
 |---|---|---|
 | `PositionMessageMapper.cs` | MQTT 入口 | `ToObservation(message)` 将遥测消息转为业务观测 |
-| `PositionEntityMapper.cs` | 持久化适配器 | `ToEntity(snapshot)` 将快照映射为数据库实体 |
+| `PositionEntityMapper.cs` | PositionRepository | `ToEntity(snapshot)` 将快照映射为数据库实体 |
 | `PositionDtoMapper.cs` | REST 入口 | `ToResponse(snapshot)` 将只读快照转为对外响应 |
 
 普通字段优先使用已有映射库或内部二方件。新项目没有合适方案时，优先评估第三方 NuGet 包 [Riok.Mapperly](https://mapperly.riok.app/docs/getting-started/installation/)。在使用它的项目中声明映射方法，由源生成器在构建时生成实现。无需自行编写通用属性复制器。
@@ -199,7 +199,7 @@ Scraper/Constant/
 - **固定值变化**：业务常量从首次使用起就按职责放入所属模块的 `Constant/`。枚举跟随使用它表达状态的业务。现场可调的阈值走配置或任务参数，点表缺测码跟协议版本，多端约定的线码跟契约。数值相同不代表应共享。
 - **纯计算复用**：先用 .NET 标准库，单处逻辑留在调用点或私有方法。同机型多个协议版本共用的位提取先留在该机型的 `Protocol/`；确有独立模块需要且输入、单位、边界行为和变化原因都一致，再按下方示例选择本端根目录的 `Extension/` 或 `Utils/`。
 - **通用日志辅助**：一个工具一个文件。需要统一注册、补充公共字段或脱敏时，按[日志规范](../observability/events.md)放在本端 `Utils/LogUtils.cs`，与其他工具并列，不另建日志目录。业务事件仍由观察到事实的模块记录。
-- **外部依赖变化**：读库、发布 MQTT、访问 PLC 交给对应适配器，不放进静态工具类。需要切换实现或离线替换时再引入接口，不为每个 Service 固定生成接口、Manager 和 Repository。
+- **外部依赖变化**：读库、发布 MQTT、访问 PLC 交给对应适配器，不放进静态工具类。需要切换实现或离线替换时再引入接口，数据库读写统一由所属模块的 Repository 执行。多个 Service 可以复用同一仓储，无需为每个 Service 生成配套仓储。
 
 **离线验证**：固定当前时间，给两个任务同一份质量有效、采样于 3 秒前的位置快照。允许年龄分别为 2 秒和 5 秒，位置年龄判定应分别拒绝和通过，原快照不变。这里只验证年龄条件，不代表允许启动。若修改其中一个阈值需要改解码器或公共工具，重新检查归属。
 

@@ -40,7 +40,8 @@
 - [x] 日志写入各实例的 `logs/<模块>/`，文件名以创建年月日时分秒结尾，按大小滚动并防止同秒覆盖。见[日志落盘规范](skills/development/references/observability/events.md)。
 - [x] 普通日志由现场人员手动清理，关闭按时间、数量和总大小自动删除或覆盖的策略。见[日志落盘规范](skills/development/references/observability/events.md)。
 - [x] 只记录事件相关编号，普通任务行只带 TaskId。按 CommandId 串联两端日志，见[C42 查询、脱敏和保留示例](skills/development/references/observability/events.md)。
-- [ ] 对照简单查询与多步事务，说明何时直接使用数据库访问组件，何时引入 Repository。
+- [x] 新项目 Backend 暂以 SqlSugar 为首选 ORM，已有项目沿用原方案。见[数据库访问与验证](skills/development/references/persistence/transactions.md)。
+- [x] 数据库读写统一走业务模块的 `Repository/`，包括简单查询。Service 划定多步事务范围。见[查询与回滚示例](skills/development/references/persistence/transactions.md)。
 
 ## 3. 配置与启动
 

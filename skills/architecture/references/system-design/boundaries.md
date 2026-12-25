@@ -34,9 +34,10 @@ src/
   Backend/
     Api/                     REST 请求映射与响应
     Communication/SignalR/   Hub 管理订阅，推送器发送状态和进度
-    Persistence/             PostgreSQL 业务表和 TimescaleDB 时序读写
+    Persistence/             数据库连接、ORM 注册与事务支持
     Communication/Mqtt/      订阅观测和回执，按需发布命令
     Positions/               位置状态、更新规则和只读查询
+      Repository/PositionRepository.cs  位置查询与持久化
     Dispatch/                有调度需求才加任务和占用规则
   Edge/
     Program.cs               读取本实例配置，装配机型、协议和驱动
@@ -91,6 +92,8 @@ Backend/Dispatch/
 应用级配置类放在项目根目录的 `Config/`，通信和业务配置类放在所属模块的 `Config/`。例如 `Backend/Communication/Mqtt/Config/MqttConfig.cs`、`Edge/Machines/Scraper/Config/ScraperConfig.cs`。业务规则文件仍放在所属模块的 `Rule/`。每个枚举单独使用与类型同名的文件。内部枚举放在所属模块的 `Enum/`，例如 `Scraper/Enum/ScraperRunningState.cs`。跨模块公开的枚举放在提供方的 `Enum/`，例如 `Positions/Enum/PositionQuality.cs`。没有对应文件就不建目录。两个模块都需要调度结论时，复用调度入口，不把判定搬进 `Common/Utils`。
 
 **Service 按实际业务职责拆分。** 这是 Backend 和 Edge 共用的团队约定。刮板机只需上报状态时，一个 `ScraperStateService` 就够了。位置和速度随同一份快照上报，无需按字段拆分。若 Edge 还要独立跟踪报警产生和恢复，就在同一 `Service/` 下增加 `ScraperAlarmService`。若只需展示 PLC 故障码，随状态上报即可。
+
+**业务数据访问归所属模块的 `Repository/`。** 即使只是按编号查询，调用路径也为 `DeviceService → DeviceRepository → SqlSugar`。跨模块查询走提供方公开接口，避免直接引用其他模块的 Repository。根目录的 `Persistence/` 负责共用的数据库基础设施。无需访问数据库的模块不创建仓储文件。
 
 **数据类型按用途分目录。** 以位置模块为例，`Message/` 定义 MQTT 载荷，`Model/` 维护业务状态，`Entity/` 映射数据库表，`Dto/` 定义 REST 请求和响应。对象间的字段转换集中在本模块的 `Mapper/`，按消息、实体和 REST 用途分别组织，普通字段优先由现成组件映射。Service 协调调用，Model 判断是否采纳观测。检查新增数据库审计字段时，REST 响应和 MQTT 载荷应保持原样。只负责采集上报的 Edge 机型无需创建 `Entity/` 和 `Dto/`。
 

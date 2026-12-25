@@ -31,7 +31,7 @@ description: 在已有工业数字孪生、IoT 与机械控制契约内实现功
 - TCP 驱动与各机型的 PLC 协议（`Machines/<机型>/Protocol/`）：[设备接入](references/device-integration/drivers.md)
 - 前端与 Unity 实时更新、订阅授权、快照衔接：[SignalR 推送](references/messaging/signalr.md)
 - MQTT 消息映射、订阅、去重与回显匹配：[消息处理](references/messaging/receipts.md)
-- PostgreSQL、TimescaleDB、事务与恢复：[持久化](references/persistence/transactions.md)
+- 新项目 Backend 的 Service 通过所属模块的 `Repository/` 读写数据库，暂优先使用 SqlSugar，已有项目沿用现有 ORM。PostgreSQL、TimescaleDB、事务与恢复见[持久化](references/persistence/transactions.md)
 - 异常捕获与传递、命令关联、结构化日志与文本前三列对齐、日志分目录、按大小滚动与手动清理、抓帧：[可观测性](references/observability/events.md)
 - 交付前按风险核对：[实现自检表](assets/checklists/delivery.md)
 
