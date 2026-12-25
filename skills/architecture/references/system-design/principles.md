@@ -29,6 +29,17 @@
 
 ## 用一个变化检验设计
 
-例如新增「位置更新后重新评估待调度任务」。若 Positions 调用 Dispatch，而 Dispatch 又查询 Positions，两个模块就互相依赖。可以让 Backend 的用例先调用 Positions 接收观测，只有更新生效时才把只读快照传给 Dispatch。两个模块都不需要引用对方的实现。离线输入一次有效更新和一次被拒绝的旧观测，应只触发一次评估。
+**团队约定** 只需查询位置时，`DispatchService` 可以直接调用 `PositionService` 读取快照。多个服务需要按顺序协作时，由一个协调 Service 传递结果，各服务保留自己的业务规则。
+
+以「位置更新后重新评估待调度任务」为例，比较两种调用关系。
+
+```text
+存在循环    PositionService → DispatchService → PositionService
+统一协调    PositionUpdateService
+            ├─ 1. PositionService 接收观测，返回更新结果
+            └─ 2. DispatchService 仅在更新生效时接收新快照并评估任务
+```
+
+若 Positions 调用 Dispatch，而 Dispatch 又查询 Positions，两个模块就互相依赖。可以让 Backend 的用例先调用 Positions 接收观测，只有更新生效时才把只读快照传给 Dispatch。两个模块都不需要引用对方的实现。离线输入一次有效更新和一次被拒绝的旧观测，应只触发一次评估。
 
 区分代码依赖和消息流向。Backend 发请求、Edge 回报结果可以共用消息契约，两端无需互相引用业务项目。若只是增加一个只读看板，直接复用查询即可，无需引入上面的协调用例。

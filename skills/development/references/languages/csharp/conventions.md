@@ -6,6 +6,8 @@
 
 遵循 Microsoft .NET 常用约定：类型、方法、属性、事件及公开成员用 PascalCase，参数和局部变量用 camelCase，接口如 `IReceiptStore`，返回可等待结果的异步操作如 `LoadAsync`。已有重写、接口实现按原签名。私有字段采用 `_camelCase`、按业务分文件等可作为团队选择。
 
+新项目按团队约定使用小写的仓库级目录（`src/`、`tests/`、`docs/`、`scripts/`）。C# 项目目录及内部源码目录用 PascalCase，模块内的职责目录用单数。检查命名空间时，从项目的根命名空间开始逐段核对。例如根命名空间为 `Edge` 时，`src/Edge/Machines/Scraper/Service/ScraperStateService.cs` 对应 `Edge.Machines.Scraper.Service`，避免把仓库目录 `src` 写入命名空间。已有项目沿用其目录和命名空间约定。
+
 团队应让名字表达事实：`IsOnline` 描述链路，`HasFreshFeedback` 描述证据，`CanStart` 才是综合判定。分开 `RawPositionCount`、`MeasuredPositionM`、`TargetPositionM`、`EstimatedPositionM`；时长用 `TimeSpan` 或标明 `ElapsedMs`。`EnqueueAsync`、`PublishAsync`、`WriteFrameAsync`、`MatchEcho`、`ConfirmCompletion` 各承诺一个阶段，避免 `SendSuccess`。已发布 JSON 字段、数据库列、协议值和公共 API 保持不变，必要时显式映射并用旧样本验证。
 
 先把长条件提取成具名判断，让主流程按发生顺序读下去。注释写给下一位维护者：公开方法说明输入单位、返回值、异常与副作用；复杂分支交代约束来源、为什么和改错后果。比如把 `// 返回 null` 改为 `// 设备断线时位置未知；填 0 会被当成已回原点。` 修改规则时同步改注释和边界测试，不逐行翻译语法。
@@ -34,7 +36,7 @@ private async Task ConsumeAsync(Receipt receipt, CancellationToken cancellationT
 
 ## 先统一格式，再逐步启用命名检查
 
-无既有约定时用 UTF-8、四空格缩进、花括号另起一行，分支带花括号，一行一条语句。用空行隔开准备、判断、提交；不要对齐一大片等号。新项目可从配置示例起步。旧库只检查改动文件，避免格式化噪声淹没行为变化，例如 `dotnet format whitespace Demo.csproj --no-restore --include Services/ReceiptHandler.cs --verify-no-changes`（替换为实际路径）。
+无既有约定时用 UTF-8、四空格缩进、花括号另起一行，分支带花括号，一行一条语句。用空行隔开准备、判断、提交；不要对齐一大片等号。新项目可从配置示例起步。旧库只检查改动文件，避免格式化噪声淹没行为变化，例如 `dotnet format whitespace Demo.csproj --no-restore --include Service/ReceiptHandler.cs --verify-no-changes`（替换为实际路径）。
 
 从入口所列配置示例按需合并规则到目标 `.editorconfig` 的 `[*.cs]`，核对上层继承、更近目录和已有 `IDE1006` 严重度。不要整文件覆盖或改全局设置。先在隔离样本中比较 `ReceiptStore` 与 `IReceiptStore` 作为接口名时的诊断，确认 IDE 加载规则；已还原且启用 SDK 样式分析器的项目可用以下只检查命令（替换项目名）：
 

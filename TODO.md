@@ -10,11 +10,13 @@
 
 以“收到位置观测后，重新评估待调度任务”为例，沿调用顺序回答下面的问题。
 
-- [ ] 画出 Worker 或 MQTT 回调、Service、设备对象和存储之间的调用顺序，标出每一步由谁负责。
-- [ ] 给出一个 Service 足够的例子，再说明什么变化出现后值得拆成两个 Service。
-- [ ] 用位置更新和调度资格判断说明哪些规则归 Model，哪些步骤由 Service 协调。
-- [ ] 说明 Service 何时可以直接调用另一个 Service，何时需要独立用例协调，给出消除循环依赖的前后对照。
-- [x] 明确接口的引入条件。需要替换外部依赖时再抽象，无需给每个 Service 配接口。见[工程组织](skills/development/references/engineering/implementation.md)。
+- [x] 统一新项目目录大小写。仓库级目录用小写，C# 项目目录及内部源码目录用 PascalCase。见[C# 命名规范](skills/development/references/languages/csharp/conventions.md)。
+- [x] 确定 Backend 业务模块和 Edge 机型模块的目录规则。职责目录用单数（如 `Model/`、`Service/`），即使只有一个文件也建目录，不预建空目录。见[模块目录](skills/architecture/references/system-design/boundaries.md)。
+- [x] 画出 MQTT 回调、Service、设备对象和存储的调用顺序。见[位置更新流程](skills/development/references/engineering/implementation.md)。
+- [x] 按业务职责拆分 Service。只上报状态时用一个 Service，独立处理报警时再增加报警 Service。见[工程组织](skills/development/references/engineering/implementation.md)。
+- [x] 业务 Model 负责自身判断和状态更新，Service 协调流程与外部读写。见[位置更新与调度判断](skills/development/references/engineering/implementation.md)。
+- [x] 多个 Service 按顺序协作时由一个 Service 统一协调，简单单向查询可直接调用。见[位置调度的循环依赖对照](skills/architecture/references/system-design/principles.md)和[刮板机示例](skills/development/references/engineering/implementation.md)。
+- [x] 按需创建接口。调用方需要切换实现或离线测试需要替身时，给实际被替换的对象定义接口。见[工程组织](skills/development/references/engineering/implementation.md)。
 
 ## 2. 代码组织与公共能力
 
@@ -55,7 +57,7 @@
 ## 5. 设备建模与实时状态
 
 - [ ] 用刮板机示例确定一台设备对应哪些对象，谁创建、持有和释放它们。
-- [ ] 划分 Machine、State、Config 和 Rules 的职责，说明何时需要独立成类。
+- [ ] 划分 Machine、State、Config 和 Rule 的职责，说明何时需要独立成类。
 - [ ] 对照刮板机、抛料机和装船机，说明共同能力与机型特有行为如何用接口、组合或继承表达。
 - [x] 区分连接状态、最后可信位置和调度可用性，明确各自的维护者。见[状态归属](skills/architecture/references/system-design/boundaries.md)。
 - [ ] 列出哪些状态只驻留内存，哪些保存为当前快照或历史样本，明确重启后的可信度。

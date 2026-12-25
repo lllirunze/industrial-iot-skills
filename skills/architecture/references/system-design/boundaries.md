@@ -27,7 +27,7 @@ flowchart LR
 
 ## 一个 Backend 与多个 Edge
 
-这是新项目的默认组织方式。一个后端集中维护台账、孪生状态和跨机调度。每个 Edge 实例只对接一台机器，所有实例使用同一个发布包。以下三台机器仅作示范，目录按实际需求创建。
+这是新项目的默认组织方式。一个后端集中维护台账、孪生状态和跨机调度。每个 Edge 实例只对接一台机器，所有实例使用同一个发布包。新项目按团队约定使用小写的仓库级目录（`src/`、`tests/`、`docs/`、`scripts/`）。C# 项目目录及内部源码目录采用 PascalCase，例如 `src/Edge/Machines/ShipLoader/`。已有项目沿用原有约定。以下三台机器仅作示范，目录按实际需求创建。
 
 ```text
 src/
@@ -65,24 +65,26 @@ Backend 和 Edge 可以各自构建部署。机型目录随 Edge 一起发布，
 | 最后可信位置 | Backend 的 Positions 根据带设备标识、单位、质量和采样时间的观测更新 | 保留最后可信值及时间，标出失联或过期，不用零覆盖 |
 | 位置是否满足本次调度 | Dispatch 读取快照，按任务要求判断质量与数据年龄 | 证据不足时不允许新启动，不反写位置质量 |
 
-**Backend 一级按业务或独立技术能力划分，二级按实际职责分组。** `Positions` 和 `Dispatch` 分别维护观测事实与业务决策；`Api`、`Messaging`、`Persistence` 负责对接外部系统，不拥有调度规则。简单模块可以平铺。调度需要协调多步操作、维护任务状态并独立测试资格规则时，可这样展开：
+**Backend 一级按业务或独立技术能力划分，二级按实际职责分组。** `Positions` 和 `Dispatch` 分别维护观测事实与业务决策；`Api`、`Messaging`、`Persistence` 负责对接外部系统，不拥有调度规则。团队约定 Backend 业务模块和 Edge 机型模块按职责建目录，目录名统一用单数。即使只有一个模型和一个服务，也分别放进 `Model/` 和 `Service/`。调度需要协调多步操作、维护任务状态并独立测试资格规则时，可这样展开：
 
 ```text
 Backend/Dispatch/
-  Services/DispatchService.cs          读取位置快照，调用规则，协调任务与保存
-  Models/DispatchTask.cs               维护任务状态和允许的转换
-  Rules/PositionEligibility.cs         判断快照是否满足任务要求
+  Service/DispatchService.cs          读取位置快照，调用规则，协调任务与保存
+  Model/DispatchTask.cs               维护任务状态和允许的转换
+  Rule/PositionEligibility.cs         判断快照是否满足任务要求
 ```
 
-常量、枚举、策略随所属模块放置，有多组需要区分时再分目录。不要为每个模块复制一套空目录。两个模块都需要调度结论时，复用调度入口，不把判定搬进 `Common/Utils`。
+新增独立配置类、枚举或规则文件时，在所属模块创建对应的 `Config/`、`Enum/` 或 `Rule/`。没有对应文件就不建目录。两个模块都需要调度结论时，复用调度入口，不把判定搬进 `Common/Utils`。
+
+**Service 按实际业务职责拆分。** 这是 Backend 和 Edge 共用的团队约定。刮板机只需上报状态时，一个 `ScraperStateService` 就够了。位置和速度随同一份快照上报，无需按字段拆分。若 Edge 还要独立跟踪报警产生和恢复，就在同一 `Service/` 下增加 `ScraperAlarmService`。若只需展示 PLC 故障码，随状态上报即可。
 
 **通用工具默认一个工具一个文件。** Backend 和 Edge 各自在本端根目录的 `Utils/` 放跨模块复用、与业务无关的计算或技术辅助代码，不套 `Common/`。需要统一日志辅助时，直接用 `Utils/LogUtils.cs`，与其他工具文件并列，不为单个文件建 `Logging/`。业务模块决定记录什么，宿主负责日志输出。只有多个独立类确实需要分组时才增设子目录。
 
-**Edge 按设备变化点组合，不照搬后端分层。** 机型内部需要区分命令、状态和规则时再分组。点表倍率归对应版本的 Protocol，不归机型常量或两端共享工具。若换点表但解码后仍是同一物理值，Backend 不应跟着改。
+**Edge 按设备变化点组合，不照搬后端分层。** 例如检查只有两个文件的刮板机模块，应看到 `Scraper/Model/ScraperState.cs` 和 `Scraper/Service/ScraperStateService.cs`，不应看到两个文件直接放在 `Scraper/` 下或空的 `Rule/`。点表倍率归对应版本的 Protocol，不归机型常量或两端共享工具。若换点表但解码后仍是同一物理值，Backend 不应跟着改。
 
 ## 先画对象如何协作
 
-以显示设备位置为例，先确定谁能改变哪项事实，再决定文件名。
+业务 Model 可以根据自身数据做判断并维护状态。Service 安排调用顺序，通过适配器读写数据库或收发消息。以显示设备位置为例，先确定谁能改变哪项事实，再决定文件名。
 
 1. Edge 的 Driver 读取原始数据，Protocol 按点表版本解码成带单位的观测。机型对象解释该观测在本机的业务含义，采集循环只调用已装配的对象。
 2. Backend 按设备标识找到对应的 `DevicePosition`。对象通过 `Observe` 更新自身的质量、有效值与采样时间，只向外提供只读快照。让 API、定时器和消息回调直接改公开属性会绕过同一套规则。
