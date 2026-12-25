@@ -4,7 +4,7 @@
 
 ## 只接入需要展示的事件
 
-在 `Backend/Messaging/SignalR/` 中组织 Hub 和推送器。以下命名为示例，已有项目沿用原契约。
+在 `Backend/Communication/SignalR/` 中组织 Hub 和推送器。以下命名为示例，已有项目沿用原契约。
 
 | 事件 | 触发条件 | 载荷与接收范围 |
 |---|---|---|

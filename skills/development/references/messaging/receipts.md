@@ -2,9 +2,27 @@
 
 已有项目先找同版本的 Topic 构造与解析、DTO、授权策略、客户端返回值及有效期定义。沿用已有字段和语义，按本次需求选择观测或命令链路。
 
+## MQTT 模块如何分工
+
+Backend 和 Edge 各自在 `Communication/Mqtt/` 下按以下职责组织代码。
+
+| 文件 | 职责 |
+|---|---|
+| `Config/MqttConfig.cs` | 绑定本实例的 MQTT 配置 |
+| `Interface/IMqttService.cs` | 定义其他模块可调用的发布和订阅方法 |
+| `Model/MqttMessage.cs` | 在模块内部表示消息，隔离客户端库类型 |
+| `Service/MqttService.cs` | 实现公开接口，协调以下三个服务 |
+| `Service/MqttConnectionService.cs` | 管理本实例的连接和重连，通知订阅服务会话是否恢复 |
+| `Service/MqttPublishService.cs` | 处理发送、序列化和客户端返回结果 |
+| `Service/MqttSubscribeService.cs` | 管理主题订阅、回调注册、消息接收和分发 |
+
+三个内部服务共用本实例的 MQTT 客户端。公开请求、结果和回调数据类型放在 `Model/`，例如 `Model/MqttPublishResult.cs`。调用方只使用接口声明的公开类型，内部消息和客户端库类型留在模块内。业务模块通过 `IMqttService` 使用通信能力，业务规则保留在所属模块。
+
+**离线验证** 用模拟客户端连续重连两次，分别覆盖会话恢复和新建。向同一主题注入一条匹配消息，检查每个预期处理器只被调用一次。此检查只验证回调注册，不保证网络消息只投递一次。
+
 ## 先打通一条只读观测
 
-Backend 和 Edge 各自把连接、Topic、序列化和订阅放在 `Messaging/Mqtt/`。首版直接使用 MQTT 客户端适配器，无需另建消息队列、通用总线或共享类库。用项目中的主题表和 JSON 样本固定消息契约。若已有 Contracts，沿用其中的稳定消息类型。
+Backend 和 Edge 各自把连接、Topic、序列化和订阅放在 `Communication/Mqtt/`。首版直接使用 MQTT 客户端适配器，无需另建消息队列、通用总线或共享类库。用项目中的主题表和 JSON 样本固定消息契约。若已有 Contracts，沿用其中的稳定消息类型。
 
 新项目示例采用 `{direction}/{version}/{function}[/{deviceId}]`：`e2b` 为 Edge → Backend，`b2e` 为 Backend → Edge，功能用一个小写英文单词。按功能固定层级，仅非单机功能可省略设备段，如公共通知 `b2e/v1/notice`。设备 ID 在同一主题空间内唯一；保留大小写，拒绝空段、`/`、`+`、`#`。多站点设备重名时先确认隔离方案。
 

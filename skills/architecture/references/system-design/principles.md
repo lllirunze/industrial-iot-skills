@@ -29,15 +29,15 @@
 
 ## 用一个变化检验设计
 
-团队约定同一进程内的业务模块通过提供方的 `Contract/` 协作。只需查询位置时，`DispatchService` 调用 `Positions` 公开的 `IPositionQuery` 取得只读快照。请求变更时，通过操作接口交给所属模块校验和保存。禁止直接引用对方的内部 Service、可变 Model、缓存或数据表。
+团队约定同一进程内的业务模块通过提供方在 `Interface/` 中公开的接口协作。只需查询位置时，`DispatchService` 调用 `Positions` 公开的 `IPositionQuery` 取得只读快照。请求变更时，通过操作接口交给所属模块校验和保存。禁止直接引用对方的内部 Service、可变 Model、缓存或数据表。
 
 以「位置更新后重新评估待调度任务」为例，比较两种调用关系。
 
 ```text
 存在循环    PositionService → DispatchService → PositionService
 统一协调    PositionUpdateService（位于两个模块之外）
-            ├─ 1. Positions.Contract.IPositionUpdate 提交观测并返回更新结果
-            └─ 2. Dispatch.Contract.IDispatchEvaluation 仅在更新生效时评估任务
+            ├─ 1. Positions.Interface.IPositionUpdate 提交观测并返回更新结果
+            └─ 2. Dispatch.Interface.IDispatchEvaluation 仅在更新生效时评估任务
 ```
 
 若 Positions 调用 Dispatch，而 Dispatch 又查询 Positions，两个模块就互相依赖。可以让 Backend 的用例先调用 Positions 接收观测，只有更新生效时才把只读快照传给 Dispatch。两个模块都不需要引用对方的实现。离线输入一次有效更新和一次被拒绝的旧观测，应只触发一次评估。

@@ -24,7 +24,9 @@
 
 - [x] 约定通用工具归本端根目录 `Utils/`，一个工具一个文件，业务规则留在所属模块。
 - [x] 明确 `LogUtils.cs`、业务模块和宿主分别负责日志辅助、事件记录和输出。
-- [x] 每个枚举单独使用同名文件，保留业务前缀。内部枚举放在 `Enum/`，跨模块公开的枚举放在提供方的 `Contract/`。见[工程组织](skills/development/references/engineering/implementation.md)。
+- [x] 服务接口和实现分别放在 `Interface/` 与 `Service/`，如 `IMqttService.cs` 和 `MqttService.cs`，不使用 `Impl` 目录或后缀。见[工程组织](skills/development/references/engineering/implementation.md)。
+- [x] 模块接口统一放在 `Interface/`。请求和结果放在 `Model/`，枚举放在 `Enum/`，事件放在 `Event/`。见[工程组织](skills/development/references/engineering/implementation.md)。
+- [x] 每个枚举单独使用同名文件，保留业务前缀。内部枚举放在 `Enum/`，跨模块公开的枚举放在提供方的 `Enum/`。见[工程组织](skills/development/references/engineering/implementation.md)。
 - [x] 业务常量按职责拆分到模块的 `Constant/`，类名保留模块前缀。可调参数、协议线码和枚举随各自归属维护。见[工程组织](skills/development/references/engineering/implementation.md)。
 - [ ] 补充扩展方法与普通静态工具方法的选择示例。
 - [ ] 用同一条位置数据对照业务 Model、数据库 Entity、REST DTO 和 MQTT 消息，说明何时可以复用类型。
@@ -37,26 +39,34 @@
 
 ## 3. 配置与启动
 
-- [ ] 划分 `appsettings.json`、实例配置和数据库参数的职责，列出各自适合维护的字段。
-- [ ] 选定强类型配置类的命名与目录约定，给出 Backend 和 Edge 各一个例子。
+- [x] 基础配置集中在实例的 `appsettings.json`，机型业务配置独立存放，需追溯的任务参数归数据库。见[配置来源](skills/architecture/references/cloud-edge/ownership.md)。
+- [x] 应用级配置类放在项目根目录的 `Config/`，通信和业务配置类放在所属模块的 `Config/`。类名统一使用 `Config` 后缀。见[配置类与配置来源](skills/development/references/engineering/implementation.md)。
 - [ ] 列出必填项、可用默认值的字段及校验失败后的处理方式。
 - [x] 明确 Edge 启动时按台账核对设备、机型、协议和驱动，运行中不热切换目标。见[机型装配](skills/development/references/device-integration/drivers.md)。
-- [ ] 列出允许热更新的非身份配置，说明校验失败时如何保留原配置。
+- [x] 现场配置外置，升级保留实例文件。见[配置发布与升级](skills/development/references/engineering/implementation.md)。
+- [x] 所有配置文件修改都在重启受影响实例并通过校验后生效。见[生效条件](skills/architecture/references/cloud-edge/ownership.md)和[离线验证](skills/development/references/engineering/implementation.md)。
 - [ ] 比较启动处直接装配与提取 Factory 的适用场景，明确新增机型时需要修改的位置。
 - [ ] 列出设备对象、连接、Worker 和数据库上下文的依赖注入生命周期与释放责任。
 - [ ] 画出初始化、就绪、部分启动失败、正常关闭和重启恢复的顺序。
 
 ## 4. Worker 与模块协作
 
+- [x] 通信模块统一归入各端的 `Communication/`。两端使用 Mqtt，Edge 增设 Tcp，Backend 增设 SignalR。机型协议仍由各机型维护。见[系统设计](skills/architecture/references/system-design/boundaries.md)。
+
+- [x] Backend 和 Edge 的 MQTT 模块统一通过 `IMqttService` 对外，`MqttService` 协调连接、发布和订阅。见[MQTT 模块分工](skills/development/references/messaging/receipts.md)。
+- [x] TCP 对外统一使用 `Interface/ITcpService.cs`，由 `Service/TcpService.cs` 协调内部服务。见[设备接入](skills/development/references/device-integration/drivers.md)。
+- [x] TCP 按连接、接收、发送和可选心跳拆分 Service，共用一个会话和唯一读循环。见[设备接入](skills/development/references/device-integration/drivers.md)。
 - [ ] 用采集、上报、心跳和归档说明哪些工作需要独立 Worker，哪些可以共用执行循环。
 - [ ] 比较定时触发与事件触发，明确上一轮未完成时是跳过、排队还是合并。
 - [ ] 规定后台任务异常时的隔离范围、退出条件和取消流程。
-- [x] 确定跨模块调用规范。Contract 公开能力，Service 协调步骤，Event 通知独立消费者。内部常量和枚举留在所属模块。见[架构示例](skills/architecture/references/system-design/principles.md)和[工程组织](skills/development/references/engineering/implementation.md)。
+- [x] 确定跨模块调用规范。通过公开接口提供能力，Service 协调步骤，Event 通知独立消费者。内部常量和枚举留在所属模块。见[架构示例](skills/architecture/references/system-design/principles.md)和[工程组织](skills/development/references/engineering/implementation.md)。
 - [ ] 用一次位置变化比较直接调用、Service 协调、进程内事件、Channel 和 MQTT 的适用边界。
 - [ ] 为异步消费说明顺序要求和队列满时的处理，分别考虑实时观测与命令回执。
 - [ ] 验证多个消费者同时读取状态时能拿到同一版本的完整快照。
 
 ## 5. 设备建模与实时状态
+
+- [x] 各机型在 `Edge/Machines/<机型>/Protocol/` 内维护 PLC 点表和编解码，TCP 驱动独立管理连接与收发。见[机型协议](skills/development/references/device-integration/drivers.md)。
 
 - [ ] 用刮板机示例确定一台设备对应哪些对象，谁创建、持有和释放它们。
 - [ ] 划分 Machine、State、Config 和 Rule 的职责，说明何时需要独立成类。

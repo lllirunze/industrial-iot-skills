@@ -33,25 +33,39 @@ flowchart LR
 src/
   Backend/
     Api/                     REST 请求映射与响应
-    Messaging/SignalR/       Hub 管理订阅，推送器发送状态和进度
+    Communication/SignalR/   Hub 管理订阅，推送器发送状态和进度
     Persistence/             PostgreSQL 业务表和 TimescaleDB 时序读写
-    Messaging/Mqtt/          订阅观测和回执，按需发布命令
+    Communication/Mqtt/      订阅观测和回执，按需发布命令
     Positions/               位置状态、更新规则和只读查询
     Dispatch/                有调度需求才加任务和占用规则
   Edge/
     Program.cs               读取本实例配置，装配机型、协议和驱动
-    appsettings.json         部署时提供各实例的配置
+    appsettings.json         实例基础配置，包括日志、MQTT、PLC 和设备绑定
+    Config/EdgeConfig.cs     实例身份与机型选择
+    Config/ScraperConfig.json  刮板机实例的专属业务参数示例
     Machines/
       Scraper/               刮板机业务
+        Config/ScraperConfig.cs  刮板机业务配置类
+        Protocol/ScraperProtocolV1.cs
       Discharger/            抛料机业务
+        Protocol/DischargerProtocolV1.cs
       ShipLoader/            装船机业务
-    Protocols/               PLC 点表版本、字段编解码、单位换算与握手映射
-    Drivers/Tcp/             连接、字节流收发与会话生命周期
-    Messaging/Mqtt/          发布观测和回执，按需订阅本机命令
+        Protocol/ShipLoaderProtocolV1.cs
+    Communication/Tcp/
+      Config/TcpConfig.cs
+      Interface/ITcpService.cs          其他模块调用 TCP 的统一契约
+      Service/TcpService.cs            实现契约，协调内部服务
+      Service/TcpConnectionService.cs  管理连接与重连
+      Service/TcpReceiveService.cs     每个会话唯一的接收入口
+      Service/TcpSendService.cs        统一发送完整报文
+      Service/TcpHeartbeatService.cs   仅协议约定应用层心跳时启用
+    Communication/Mqtt/      发布观测和回执，按需订阅本机命令
 tests/
   Backend.Tests/Positions/
   Edge.Tests/Machines/
 ```
+
+两端的 `Communication/Mqtt/` 采用相同的职责划分。其他模块通过 `Interface/IMqttService.cs` 调用，`Service/MqttService.cs` 协调连接、发布与订阅。请求与结果放在 `Model/`，只公开调用方需要的类型。两端通过 Topic 和载荷约定互通。
 
 Backend 和 Edge 可以各自构建部署。机型目录随 Edge 一起发布，无需为每台机器复制项目。两端各自接入 MQTT Broker，按[消息契约](../data-and-contracts/evidence.md)协作，避免互相引用业务实现。首版可将主题表与 JSON 样本放在仓库的 `docs/mqtt/`，两端测试读取同一份样本。仅验证一个离线属性时，可以先在测试进程内组合样本适配器和业务对象。
 
@@ -65,7 +79,7 @@ Backend 和 Edge 可以各自构建部署。机型目录随 Edge 一起发布，
 | 最后可信位置 | Backend 的 Positions 根据带设备标识、单位、质量和采样时间的观测更新 | 保留最后可信值及时间，标出失联或过期，不用零覆盖 |
 | 位置是否满足本次调度 | Dispatch 读取快照，按任务要求判断质量与数据年龄 | 证据不足时不允许新启动，不反写位置质量 |
 
-**Backend 一级按业务或独立技术能力划分，二级按实际职责分组。** `Positions` 和 `Dispatch` 分别维护观测事实与业务决策；`Api`、`Messaging`、`Persistence` 负责对接外部系统，不拥有调度规则。团队约定 Backend 业务模块和 Edge 机型模块按职责建目录，目录名统一用单数。即使只有一个模型和一个服务，也分别放进 `Model/` 和 `Service/`。调度需要协调多步操作、维护任务状态并独立测试资格规则时，可这样展开：
+**Backend 一级按业务或独立技术能力划分，二级按实际职责分组。** `Positions` 和 `Dispatch` 分别维护观测事实与业务决策；`Api`、`Communication`、`Persistence` 负责对接外部系统，不拥有调度规则。团队约定 Backend 业务模块和 Edge 机型模块按职责建目录，目录名统一用单数。即使只有一个模型和一个服务，也分别放进 `Model/` 和 `Service/`。调度需要协调多步操作、维护任务状态并独立测试资格规则时，可这样展开：
 
 ```text
 Backend/Dispatch/
@@ -74,7 +88,7 @@ Backend/Dispatch/
   Rule/PositionEligibility.cs         判断快照是否满足任务要求
 ```
 
-独立配置类放在所属模块的 `Config/`，规则文件放在 `Rule/`。每个枚举单独使用与类型同名的文件。内部枚举放在所属模块的 `Enum/`，例如 `Scraper/Enum/ScraperRunningState.cs`。跨模块公开的枚举放在提供方的 `Contract/`，例如 `Positions/Contract/PositionQuality.cs`。没有对应文件就不建目录。两个模块都需要调度结论时，复用调度入口，不把判定搬进 `Common/Utils`。
+应用级配置类放在项目根目录的 `Config/`，通信和业务配置类放在所属模块的 `Config/`。例如 `Backend/Communication/Mqtt/Config/MqttConfig.cs`、`Edge/Machines/Scraper/Config/ScraperConfig.cs`。业务规则文件仍放在所属模块的 `Rule/`。每个枚举单独使用与类型同名的文件。内部枚举放在所属模块的 `Enum/`，例如 `Scraper/Enum/ScraperRunningState.cs`。跨模块公开的枚举放在提供方的 `Enum/`，例如 `Positions/Enum/PositionQuality.cs`。没有对应文件就不建目录。两个模块都需要调度结论时，复用调度入口，不把判定搬进 `Common/Utils`。
 
 **Service 按实际业务职责拆分。** 这是 Backend 和 Edge 共用的团队约定。刮板机只需上报状态时，一个 `ScraperStateService` 就够了。位置和速度随同一份快照上报，无需按字段拆分。若 Edge 还要独立跟踪报警产生和恢复，就在同一 `Service/` 下增加 `ScraperAlarmService`。若只需展示 PLC 故障码，随状态上报即可。
 
@@ -82,7 +96,7 @@ Backend/Dispatch/
 
 **通用工具默认一个工具一个文件。** Backend 和 Edge 各自在本端根目录的 `Utils/` 放跨模块复用、与业务无关的计算或技术辅助代码，不套 `Common/`。需要统一日志辅助时，直接用 `Utils/LogUtils.cs`，与其他工具文件并列，不为单个文件建 `Logging/`。业务模块决定记录什么，宿主负责日志输出。只有多个独立类确实需要分组时才增设子目录。
 
-**Edge 按设备变化点组合，不照搬后端分层。** 例如检查只有两个文件的刮板机模块，应看到 `Scraper/Model/ScraperState.cs` 和 `Scraper/Service/ScraperStateService.cs`，不应看到两个文件直接放在 `Scraper/` 下或空的 `Rule/`。点表倍率归对应版本的 Protocol，不归机型常量或两端共享工具。若换点表但解码后仍是同一物理值，Backend 不应跟着改。
+**Edge 按设备变化点组合，不照搬后端分层。** 例如检查只有两个文件的刮板机模块，应看到 `Scraper/Model/ScraperState.cs` 和 `Scraper/Service/ScraperStateService.cs`，不应看到两个文件直接放在 `Scraper/` 下或空的 `Rule/`。PLC 点表、字段编解码、单位换算与握手映射由各机型的 `Protocol/` 按版本维护。点表倍率归对应协议版本，不归机型常量或两端共享工具。若换点表但解码后仍是同一物理值，Backend 不应跟着改。
 
 ## 先画对象如何协作
 
@@ -102,9 +116,9 @@ Backend 内部先按模块组织，出现独立发布或隔离需求时再拆分
 |---|---|---|
 | 加一台同型号刮板机 | 新实例的台账、绑定与配置 | Edge 发布包和原实例的状态 |
 | 新增装船机，沿用现有协议和观测契约 | Edge/Machines/ShipLoader、启动映射和对应测试 | 公共采集循环、已有机型、Backend 查询 |
-| 更换报文字节序，物理含义不变 | Edge/Protocols 中对应的解码器和样本测试 | 机型业务、调度判断 |
-| 更换底层 PLC 通信库 | Edge/Drivers 和启动注册 | 点表、机型规则与 MQTT 消息 |
-| 更换 MQTT 客户端库 | 对应端的 Messaging/Mqtt 和启动注册 | 机型、PLC 点表、消息语义 |
+| 更换报文字节序，物理含义不变 | `Edge/Machines/<机型>/Protocol/` 中对应的解码器和样本测试 | 机型业务、调度判断 |
+| 更换底层 PLC 通信库 | Edge/Communication/Tcp 和启动注册 | 点表、机型规则与 MQTT 消息 |
+| 更换 MQTT 客户端库 | 对应端的 Communication/Mqtt 和启动注册 | 机型、PLC 点表、消息语义 |
 | 只收紧调度允许的位置年龄 | Dispatch 的资格规则或任务参数及边界测试 | Positions 的可信值、看板快照、Edge 解码 |
 | 增加只读看板 | 复用已有快照与推送契约 | 位置质量规则和写入入口 |
 
