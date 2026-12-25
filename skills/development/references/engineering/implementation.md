@@ -2,9 +2,16 @@
 
 先从一个成功用例倒推职责。例如“当前趟完成后只结算一次”：适配器读取回执，规则判断是否属于当前趟，用例协调事务，存储层保证只有一次提交。小功能用一个具名方法即可，跨调用需要保持一致的状态再封装成对象。
 
+## 先找可复用组件，再决定写多少代码
+
+1. 从这次要通过的输入输出样本出发，查项目已有实现、.NET 标准库、`.csproj` 和 `Directory.Packages.props`。已有合适能力时沿用，避免为同一用途再装一套库。
+2. 查看 `NuGet.Config` 配置的可用源和团队组件目录。优先用组织维护的二方件，再评估第三方包。无权查看内部源时标注未核实，不能据此断定没有内部包。不要输出包源凭据。
+3. 核对包来源、许可、维护和安全公告、目标框架及传递依赖。沿用项目版本管理方式，在实际使用的项目引用兼容版本。按部署条件验证还原、构建和最小行为测试，离线环境另核对包缓存或镜像。
+4. 能通过已有扩展点解决的问题只补适配。确需自研时说明查过哪些组件、何处不满足要求、如何验证替代实现。例如复用 MQTT 客户端处理协议收发，自己维护项目的 Topic 与载荷约定。
+
 ## Backend 的 REST 入口
 
-在 `Backend/Api` 或已有业务模块的端点中处理身份上下文、路由、参数校验和响应映射。REST 与 MQTT 入口都调用业务用例，避免 Controller 直接发送 TCP 帧、订阅 MQTT 或拼接 SQL。默认不生成前端或 Unity 工程。
+在 `Backend/Api` 或已有业务模块的端点中处理身份上下文、路由、请求绑定和响应映射。REST 与 MQTT 入口都调用业务用例，避免 Controller 直接发送 TCP 帧、订阅 MQTT 或拼接 SQL。默认不生成前端或 Unity 工程。
 
 | 示例请求 | 后端行为 |
 |---|---|
@@ -37,7 +44,7 @@ MQTT 回调 → 解码消息，交给 PositionUpdateService
 
 例如 Backend 的 `CommandProgress` 持有设备、命令、期望动作号和只读的当前阶段。调用者提交 `RecordLocalWrite()` 和 `ObserveAcceptance(...)` 等事实，由对象决定是否推进。若 Controller 和消息回调各自给 `Stage` 赋值，规则很容易分叉。测试直接给对象输入动作 17 的本机写入和回显 16，断言阶段仍为 `WrittenLocally`。
 
-Edge 通过组合复用驱动，通过多态替换机型行为。避免把所有机型能力塞进共同基类，迫使不支持的机型留空实现。只有数据传输用途的 DTO 可以只放数据，简单无状态判断仍可用纯函数。
+Edge 通过组合复用驱动，通过多态替换机型行为。避免把所有机型能力塞进共同基类，迫使不支持的机型留空实现。REST 的 DTO 和 MQTT 消息可以只放数据，简单无状态判断仍可用纯函数。
 
 ## 什么放在哪里
 
@@ -46,11 +53,63 @@ Edge 通过组合复用驱动，通过多态替换机型行为。避免把所有
 | 只依赖输入 | 使用点旁的纯函数 | 字节序转换可共用；各机型“到位”的容差不同则各自维护 |
 | 不变量或状态变化 | 业务规则、批次对象或每设备组件 | 一组步骤先验连续性；有版本的脉冲随连接创建和释放 |
 | 访问外部资源 | 由用例注入的适配器 | 存储、时钟、发布器便于替换；纯类无需逐个配接口 |
-| 多端必须一起遵守 | 轻量契约 | 主题、DTO、线码；不引用 ORM、驱动或宿主 |
+| 多端必须一起遵守 | 轻量契约 | 主题、消息载荷、线码；不引用 ORM、驱动或宿主 |
 
 新代码先归业务模块，再按职责分目录，目录名统一用单数。Backend 和 Edge 都从每类首个文件开始分类。例如新增刮板机状态与服务后，检查两个文件分别位于 `Edge/Machines/Scraper/Model/ScraperState.cs` 和 `Edge/Machines/Scraper/Service/ScraperStateService.cs`，避免直接放在机型根目录。应用级配置类放在项目根目录的 `Config/`，通信和业务配置类放在所属模块的 `Config/`。已有工程有明确目录约定时沿用该约定，不为套模板搬文件。
 
 独立业务类一类一文件，测试对应拆分，如 `StepRules.cs` 与 `StepRulesTests.cs`。在真实变化点留替换入口，例如新增机型注册处理器，而不是在每个调用点增加设备号分支。
+
+### 同一条位置数据如何分目录
+
+团队约定按用途区分类型。以 `Backend/Positions/` 收到设备 D1 的 12.3 米位置为例。
+
+| 文件 | 职责与示例字段 |
+|---|---|
+| `Message/PositionTelemetryMessage.cs` | MQTT 载荷包含设备、位置、单位、质量、采样时间和序号 |
+| `Model/DevicePosition.cs` | 判断是否接纳观测，维护最后可信位置及时间 |
+| `Entity/PositionEntity.cs` | 映射数据库中的位置记录、主键和写入时间 |
+| `Dto/PositionQueryRequest.cs` | 定义 REST 查询入参，例如设备编号 |
+| `Dto/PositionResponse.cs` | 定义 REST 响应，例如最后可信位置、采样时间和当前质量 |
+
+### 在所属模块的 Validator 目录校验请求
+
+按操作拆分校验器，例如 `Device/Validator/DeviceCreateValidator.cs` 与 `Device/Validator/DeviceUpdateValidator.cs`。入口绑定请求后，Service 先调用对应校验器，集中检查必填字段、长度和字段间关系。校验失败时返回字段及原因，避免多个入口重复写判断。
+
+设备编号查重由 Service 协调查询，数据库唯一约束防止并发重复写入。设备状态规则仍由业务对象维护，PLC 帧校验仍归机型协议。离线输入空编号，断言返回字段错误且未访问存储。再输入合法编号，验证请求继续进入查重流程。
+
+### 在所属模块的 Mapper 目录复用映射组件
+
+需要在不同用途的对象间转换时，按实际方向创建文件。以 `Backend/Positions/Mapper/` 为例。
+
+| 文件 | 调用位置 | 转换示例 |
+|---|---|---|
+| `PositionMessageMapper.cs` | MQTT 入口 | `ToObservation(message)` 将遥测消息转为业务观测 |
+| `PositionEntityMapper.cs` | 持久化适配器 | `ToEntity(snapshot)` 将快照映射为数据库实体 |
+| `PositionDtoMapper.cs` | REST 入口 | `ToResponse(snapshot)` 将只读快照转为对外响应 |
+
+普通字段优先使用已有映射库或内部二方件。新项目没有合适方案时，优先评估第三方 NuGet 包 [Riok.Mapperly](https://mapperly.riok.app/docs/getting-started/installation/)。在使用它的项目中声明映射方法，由源生成器在构建时生成实现。无需自行编写通用属性复制器。
+
+例如 `Mapper/PositionDtoMapper.cs` 使用项目已有的 `PositionSnapshot` 和 `PositionResponse`。假设两者都包含同名同义的设备编号、可空米数、质量和采样时间。
+
+```csharp
+using Riok.Mapperly.Abstractions;
+
+[Mapper]
+public partial class PositionDtoMapper
+{
+    public partial PositionResponse ToResponse(PositionSnapshot snapshot);
+}
+```
+
+REST 入口调用 `mapper.ToResponse(snapshot)`。检查生成代码和未映射成员诊断。只对同义、类型兼容的字段采用自动映射。字段改名优先用组件配置，特殊语义交给所属业务规则。写入场景只接受明确允许的字段，防止请求覆盖内部标识和审计字段。
+
+Service 协调流程，Mapper 不访问数据库、不发布消息。由 `DevicePosition.Observe` 判断旧观测能否更新状态。Edge 已按点表倍率转换为米的值直接传递，避免再次缩放。
+
+离线分别输入 12.3 米、0 米和缺测，检查 `ToObservation` 保留单位、质量、采样时间和原始数值语义，缺测不能填成零。
+
+避免将数据库实体直接序列化为 REST 响应或 MQTT 消息。同一用途下，字段含义、可见范围和版本要求一致时可复用类型。无需为尚不存在的入口创建副本。
+
+离线输入有效位置后再输入一条缺测消息，检查响应保留上次可信值并标明当前缺测。为实体增加内部审计字段，验证 REST 和 MQTT 的 JSON 样本均未新增该字段。
 
 ### Service 按业务职责拆分
 

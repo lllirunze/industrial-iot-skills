@@ -25,13 +25,15 @@
 - [x] 约定通用工具归本端根目录 `Utils/`，一个工具一个文件，业务规则留在所属模块。
 - [x] 明确 `LogUtils.cs`、业务模块和宿主分别负责日志辅助、事件记录和输出。
 - [x] 服务接口和实现分别放在 `Interface/` 与 `Service/`，如 `IMqttService.cs` 和 `MqttService.cs`，不使用 `Impl` 目录或后缀。见[工程组织](skills/development/references/engineering/implementation.md)。
-- [x] 模块接口统一放在 `Interface/`。请求和结果放在 `Model/`，枚举放在 `Enum/`，事件放在 `Event/`。见[工程组织](skills/development/references/engineering/implementation.md)。
+- [x] 模块接口统一放在 `Interface/`。进程内调用的结果放在 `Model/`，枚举放在 `Enum/`，事件放在 `Event/`。见[工程组织](skills/development/references/engineering/implementation.md)。
 - [x] 每个枚举单独使用同名文件，保留业务前缀。内部枚举放在 `Enum/`，跨模块公开的枚举放在提供方的 `Enum/`。见[工程组织](skills/development/references/engineering/implementation.md)。
 - [x] 业务常量按职责拆分到模块的 `Constant/`，类名保留模块前缀。可调参数、协议线码和枚举随各自归属维护。见[工程组织](skills/development/references/engineering/implementation.md)。
 - [ ] 补充扩展方法与普通静态工具方法的选择示例。
-- [ ] 用同一条位置数据对照业务 Model、数据库 Entity、REST DTO 和 MQTT 消息，说明何时可以复用类型。
-- [ ] 标出各类模型之间的转换位置，说明何时值得单独提取 Mapper。
-- [ ] 区分入口参数校验、协议校验和业务校验，明确何时提取 Validator。
+- [x] 将业务对象、REST 入参出参和数据库映射实体分别放在 `Model/`、`Dto/` 和 `Entity/`。见[位置示例](skills/development/references/engineering/implementation.md)。
+- [x] MQTT 载荷独立放在所属业务模块的 `Message/`。见[MQTT 消息映射](skills/development/references/messaging/receipts.md)。
+- [x] 通用能力先复用已有实现和标准库，优先选内部二方件，再评估第三方 NuGet 包。自研仅补缺口。见[组件选型](skills/architecture/references/system-design/principles.md)。
+- [x] 保留模块的 `Mapper/`，普通字段优先复用现有映射组件，无合适方案时评估 Mapperly。见[位置转换示例](skills/development/references/engineering/implementation.md)。
+- [x] 请求参数校验独立放在模块的 `Validator/`，Service 按操作调用。见[校验示例](skills/development/references/engineering/implementation.md)。
 - [ ] 对照缺测、业务拒绝和外部依赖故障，约定何时使用可空值、Result 或异常。
 - [ ] 明确异常在哪一层捕获、向上传递和记录，避免同一次故障重复输出日志。
 - [ ] 用一条命令串联 Backend 与 Edge 的日志，补齐事件分类、关联字段、脱敏、保留和查询示例。

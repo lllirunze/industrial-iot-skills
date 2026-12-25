@@ -65,7 +65,7 @@ tests/
   Edge.Tests/Machines/
 ```
 
-两端的 `Communication/Mqtt/` 采用相同的职责划分。其他模块通过 `Interface/IMqttService.cs` 调用，`Service/MqttService.cs` 协调连接、发布与订阅。请求与结果放在 `Model/`，只公开调用方需要的类型。两端通过 Topic 和载荷约定互通。
+两端的 `Communication/Mqtt/` 采用相同的职责划分。其他模块通过 `Interface/IMqttService.cs` 调用，`Service/MqttService.cs` 协调连接、发布与订阅。MQTT 业务载荷放在所属业务模块的 `Message/`。发布结果等仅用于进程内调用的类型放在通信模块的 `Model/`。两端通过 Topic 和载荷约定互通。
 
 Backend 和 Edge 可以各自构建部署。机型目录随 Edge 一起发布，无需为每台机器复制项目。两端各自接入 MQTT Broker，按[消息契约](../data-and-contracts/evidence.md)协作，避免互相引用业务实现。首版可将主题表与 JSON 样本放在仓库的 `docs/mqtt/`，两端测试读取同一份样本。仅验证一个离线属性时，可以先在测试进程内组合样本适配器和业务对象。
 
@@ -91,6 +91,8 @@ Backend/Dispatch/
 应用级配置类放在项目根目录的 `Config/`，通信和业务配置类放在所属模块的 `Config/`。例如 `Backend/Communication/Mqtt/Config/MqttConfig.cs`、`Edge/Machines/Scraper/Config/ScraperConfig.cs`。业务规则文件仍放在所属模块的 `Rule/`。每个枚举单独使用与类型同名的文件。内部枚举放在所属模块的 `Enum/`，例如 `Scraper/Enum/ScraperRunningState.cs`。跨模块公开的枚举放在提供方的 `Enum/`，例如 `Positions/Enum/PositionQuality.cs`。没有对应文件就不建目录。两个模块都需要调度结论时，复用调度入口，不把判定搬进 `Common/Utils`。
 
 **Service 按实际业务职责拆分。** 这是 Backend 和 Edge 共用的团队约定。刮板机只需上报状态时，一个 `ScraperStateService` 就够了。位置和速度随同一份快照上报，无需按字段拆分。若 Edge 还要独立跟踪报警产生和恢复，就在同一 `Service/` 下增加 `ScraperAlarmService`。若只需展示 PLC 故障码，随状态上报即可。
+
+**数据类型按用途分目录。** 以位置模块为例，`Message/` 定义 MQTT 载荷，`Model/` 维护业务状态，`Entity/` 映射数据库表，`Dto/` 定义 REST 请求和响应。对象间的字段转换集中在本模块的 `Mapper/`，按消息、实体和 REST 用途分别组织，普通字段优先由现成组件映射。Service 协调调用，Model 判断是否采纳观测。检查新增数据库审计字段时，REST 响应和 MQTT 载荷应保持原样。只负责采集上报的 Edge 机型无需创建 `Entity/` 和 `Dto/`。
 
 **业务常量按职责分文件。** Backend 和 Edge 在所属模块的 `Constant/` 下按“模块名 + 职责 + Constant”命名。刮板机的报警常量放入 `ScraperAlarmConstant.cs`，状态常量放入 `ScraperStateConstant.cs`。只有报警常量时只建前一个文件。检查改变报警常量时是否需要改动无关的状态定义。可调参数、协议码和对外契约各随其归属维护。
 
