@@ -96,6 +96,8 @@ Backend/Dispatch/
 
 **业务常量按职责分文件。** Backend 和 Edge 在所属模块的 `Constant/` 下按“模块名 + 职责 + Constant”命名。刮板机的报警常量放入 `ScraperAlarmConstant.cs`，状态常量放入 `ScraperStateConstant.cs`。只有报警常量时只建前一个文件。检查改变报警常量时是否需要改动无关的状态定义。可调参数、协议码和对外契约各随其归属维护。
 
+**扩展方法与工具类按用途选择。** 先查标准库、已有组件和可用包。确需补充跨模块通用能力时，围绕单个类型且适合点号调用的扩展放在 `Extension/`，多个输入地位相同的计算放在 `Utils/`。设备规则和协议解析留在所属模块。
+
 **通用工具默认一个工具一个文件。** Backend 和 Edge 各自在本端根目录的 `Utils/` 放跨模块复用、与业务无关的计算或技术辅助代码，不套 `Common/`。需要统一日志辅助时，直接用 `Utils/LogUtils.cs`，与其他工具文件并列，不为单个文件建 `Logging/`。业务模块决定记录什么，宿主负责日志输出。只有多个独立类确实需要分组时才增设子目录。
 
 **Edge 按设备变化点组合，不照搬后端分层。** 例如检查只有两个文件的刮板机模块，应看到 `Scraper/Model/ScraperState.cs` 和 `Scraper/Service/ScraperStateService.cs`，不应看到两个文件直接放在 `Scraper/` 下或空的 `Rule/`。PLC 点表、字段编解码、单位换算与握手映射由各机型的 `Protocol/` 按版本维护。点表倍率归对应协议版本，不归机型常量或两端共享工具。若换点表但解码后仍是同一物理值，Backend 不应跟着改。

@@ -28,15 +28,18 @@
 - [x] 模块接口统一放在 `Interface/`。进程内调用的结果放在 `Model/`，枚举放在 `Enum/`，事件放在 `Event/`。见[工程组织](skills/development/references/engineering/implementation.md)。
 - [x] 每个枚举单独使用同名文件，保留业务前缀。内部枚举放在 `Enum/`，跨模块公开的枚举放在提供方的 `Enum/`。见[工程组织](skills/development/references/engineering/implementation.md)。
 - [x] 业务常量按职责拆分到模块的 `Constant/`，类名保留模块前缀。可调参数、协议线码和枚举随各自归属维护。见[工程组织](skills/development/references/engineering/implementation.md)。
-- [ ] 补充扩展方法与普通静态工具方法的选择示例。
+- [x] 优先复用已有能力。围绕单个类型的通用扩展放在 `Extension/`，多个对等输入的通用计算放在 `Utils/`。见[报文示例](skills/development/references/engineering/implementation.md)。
 - [x] 将业务对象、REST 入参出参和数据库映射实体分别放在 `Model/`、`Dto/` 和 `Entity/`。见[位置示例](skills/development/references/engineering/implementation.md)。
 - [x] MQTT 载荷独立放在所属业务模块的 `Message/`。见[MQTT 消息映射](skills/development/references/messaging/receipts.md)。
 - [x] 通用能力先复用已有实现和标准库，优先选内部二方件，再评估第三方 NuGet 包。自研仅补缺口。见[组件选型](skills/architecture/references/system-design/principles.md)。
 - [x] 保留模块的 `Mapper/`，普通字段优先复用现有映射组件，无合适方案时评估 Mapperly。见[位置转换示例](skills/development/references/engineering/implementation.md)。
 - [x] 请求参数校验独立放在模块的 `Validator/`，Service 按操作调用。见[校验示例](skills/development/references/engineering/implementation.md)。
-- [ ] 对照缺测、业务拒绝和外部依赖故障，约定何时使用可空值、Result 或异常。
-- [ ] 明确异常在哪一层捕获、向上传递和记录，避免同一次故障重复输出日志。
-- [ ] 用一条命令串联 Backend 与 Edge 的日志，补齐事件分类、关联字段、脱敏、保留和查询示例。
+- [x] 按场景选择 Service 返回方式。成功查询直接返回数据，缺测用可空值和质量，业务拒绝用 Result，系统故障用异常。见[返回方式与验证](skills/development/references/engineering/implementation.md)。
+- [x] 局部处理恢复与回滚，未处理异常交给对应入口，完整错误只记录一次。见[异常处理与验证](skills/development/references/observability/events.md)。
+- [x] 日志结构化记录、文本输出。时间带方括号，模块后显示来源类名，日常日志省略方法名和行号，仅时间、等级、模块对齐，类名和业务字段按原长输出。见[日志格式示例](skills/development/references/observability/events.md)。
+- [x] 日志写入各实例的 `logs/<模块>/`，文件名以创建年月日时分秒结尾，按大小滚动并防止同秒覆盖。见[日志落盘规范](skills/development/references/observability/events.md)。
+- [x] 普通日志由现场人员手动清理，关闭按时间、数量和总大小自动删除或覆盖的策略。见[日志落盘规范](skills/development/references/observability/events.md)。
+- [x] 只记录事件相关编号，普通任务行只带 TaskId。按 CommandId 串联两端日志，见[C42 查询、脱敏和保留示例](skills/development/references/observability/events.md)。
 - [ ] 对照简单查询与多步事务，说明何时直接使用数据库访问组件，何时引入 Repository。
 
 ## 3. 配置与启动
