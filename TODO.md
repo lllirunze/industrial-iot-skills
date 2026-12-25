@@ -63,7 +63,8 @@
 - [x] TCP 对外统一使用 `Interface/ITcpService.cs`，由 `Service/TcpService.cs` 协调内部服务。见[设备接入](skills/development/references/device-integration/drivers.md)。
 - [x] TCP 按连接、接收、发送和可选心跳拆分 Service，共用一个会话和唯一读循环。见[设备接入](skills/development/references/device-integration/drivers.md)。
 - [x] 按任务性质划分 Worker。周期采集、上报和归档按需独立运行，接收与心跳归通信模块，状态变化按事件通知。见[后台任务分工](skills/development/references/engineering/implementation.md)。
-- [ ] 比较定时触发与事件触发，明确上一轮未完成时是跳过、排队还是合并。
+- [x] 暂定按业务选择跳过、合并、排队或延后执行。见[Worker 调度策略](skills/development/references/engineering/implementation.md)。
+- [ ] 结合具体项目的执行耗时、数据时效和积压情况，复核暂定调度策略。
 - [ ] 规定后台任务异常时的隔离范围、退出条件和取消流程。
 - [x] 确定跨模块调用规范。通过公开接口提供能力，Service 协调步骤，Event 通知独立消费者。内部常量和枚举留在所属模块。见[架构示例](skills/architecture/references/system-design/principles.md)和[工程组织](skills/development/references/engineering/implementation.md)。
 - [ ] 用一次位置变化比较直接调用、Service 协调、进程内事件、Channel 和 MQTT 的适用边界。
