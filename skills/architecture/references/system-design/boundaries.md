@@ -74,9 +74,11 @@ Backend/Dispatch/
   Rule/PositionEligibility.cs         判断快照是否满足任务要求
 ```
 
-新增独立配置类、枚举或规则文件时，在所属模块创建对应的 `Config/`、`Enum/` 或 `Rule/`。没有对应文件就不建目录。两个模块都需要调度结论时，复用调度入口，不把判定搬进 `Common/Utils`。
+独立配置类放在所属模块的 `Config/`，规则文件放在 `Rule/`。每个枚举单独使用与类型同名的文件。内部枚举放在所属模块的 `Enum/`，例如 `Scraper/Enum/ScraperRunningState.cs`。跨模块公开的枚举放在提供方的 `Contract/`，例如 `Positions/Contract/PositionQuality.cs`。没有对应文件就不建目录。两个模块都需要调度结论时，复用调度入口，不把判定搬进 `Common/Utils`。
 
 **Service 按实际业务职责拆分。** 这是 Backend 和 Edge 共用的团队约定。刮板机只需上报状态时，一个 `ScraperStateService` 就够了。位置和速度随同一份快照上报，无需按字段拆分。若 Edge 还要独立跟踪报警产生和恢复，就在同一 `Service/` 下增加 `ScraperAlarmService`。若只需展示 PLC 故障码，随状态上报即可。
+
+**业务常量按职责分文件。** Backend 和 Edge 在所属模块的 `Constant/` 下按“模块名 + 职责 + Constant”命名。刮板机的报警常量放入 `ScraperAlarmConstant.cs`，状态常量放入 `ScraperStateConstant.cs`。只有报警常量时只建前一个文件。检查改变报警常量时是否需要改动无关的状态定义。可调参数、协议码和对外契约各随其归属维护。
 
 **通用工具默认一个工具一个文件。** Backend 和 Edge 各自在本端根目录的 `Utils/` 放跨模块复用、与业务无关的计算或技术辅助代码，不套 `Common/`。需要统一日志辅助时，直接用 `Utils/LogUtils.cs`，与其他工具文件并列，不为单个文件建 `Logging/`。业务模块决定记录什么，宿主负责日志输出。只有多个独立类确实需要分组时才增设子目录。
 

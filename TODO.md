@@ -15,7 +15,7 @@
 - [x] 画出 MQTT 回调、Service、设备对象和存储的调用顺序。见[位置更新流程](skills/development/references/engineering/implementation.md)。
 - [x] 按业务职责拆分 Service。只上报状态时用一个 Service，独立处理报警时再增加报警 Service。见[工程组织](skills/development/references/engineering/implementation.md)。
 - [x] 业务 Model 负责自身判断和状态更新，Service 协调流程与外部读写。见[位置更新与调度判断](skills/development/references/engineering/implementation.md)。
-- [x] 多个 Service 按顺序协作时由一个 Service 统一协调，简单单向查询可直接调用。见[位置调度的循环依赖对照](skills/architecture/references/system-design/principles.md)和[刮板机示例](skills/development/references/engineering/implementation.md)。
+- [x] 多个 Service 按顺序协作时由一个 Service 统一协调，跨模块查询直接调用公开契约。见[位置调度的循环依赖对照](skills/architecture/references/system-design/principles.md)和[刮板机示例](skills/development/references/engineering/implementation.md)。
 - [x] 按需创建接口。调用方需要切换实现或离线测试需要替身时，给实际被替换的对象定义接口。见[工程组织](skills/development/references/engineering/implementation.md)。
 
 ## 2. 代码组织与公共能力
@@ -24,7 +24,8 @@
 
 - [x] 约定通用工具归本端根目录 `Utils/`，一个工具一个文件，业务规则留在所属模块。
 - [x] 明确 `LogUtils.cs`、业务模块和宿主分别负责日志辅助、事件记录和输出。
-- [x] 区分局部常量、模块常量、可调参数和协议线码，枚举随业务归属。
+- [x] 每个枚举单独使用同名文件，保留业务前缀。内部枚举放在 `Enum/`，跨模块公开的枚举放在提供方的 `Contract/`。见[工程组织](skills/development/references/engineering/implementation.md)。
+- [x] 业务常量按职责拆分到模块的 `Constant/`，类名保留模块前缀。可调参数、协议线码和枚举随各自归属维护。见[工程组织](skills/development/references/engineering/implementation.md)。
 - [ ] 补充扩展方法与普通静态工具方法的选择示例。
 - [ ] 用同一条位置数据对照业务 Model、数据库 Entity、REST DTO 和 MQTT 消息，说明何时可以复用类型。
 - [ ] 标出各类模型之间的转换位置，说明何时值得单独提取 Mapper。
@@ -50,6 +51,7 @@
 - [ ] 用采集、上报、心跳和归档说明哪些工作需要独立 Worker，哪些可以共用执行循环。
 - [ ] 比较定时触发与事件触发，明确上一轮未完成时是跳过、排队还是合并。
 - [ ] 规定后台任务异常时的隔离范围、退出条件和取消流程。
+- [x] 确定跨模块调用规范。Contract 公开能力，Service 协调步骤，Event 通知独立消费者。内部常量和枚举留在所属模块。见[架构示例](skills/architecture/references/system-design/principles.md)和[工程组织](skills/development/references/engineering/implementation.md)。
 - [ ] 用一次位置变化比较直接调用、Service 协调、进程内事件、Channel 和 MQTT 的适用边界。
 - [ ] 为异步消费说明顺序要求和队列满时的处理，分别考虑实时观测与命令回执。
 - [ ] 验证多个消费者同时读取状态时能拿到同一版本的完整快照。

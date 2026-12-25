@@ -29,17 +29,19 @@
 
 ## 用一个变化检验设计
 
-**团队约定** 只需查询位置时，`DispatchService` 可以直接调用 `PositionService` 读取快照。多个服务需要按顺序协作时，由一个协调 Service 传递结果，各服务保留自己的业务规则。
+团队约定同一进程内的业务模块通过提供方的 `Contract/` 协作。只需查询位置时，`DispatchService` 调用 `Positions` 公开的 `IPositionQuery` 取得只读快照。请求变更时，通过操作接口交给所属模块校验和保存。禁止直接引用对方的内部 Service、可变 Model、缓存或数据表。
 
 以「位置更新后重新评估待调度任务」为例，比较两种调用关系。
 
 ```text
 存在循环    PositionService → DispatchService → PositionService
-统一协调    PositionUpdateService
-            ├─ 1. PositionService 接收观测，返回更新结果
-            └─ 2. DispatchService 仅在更新生效时接收新快照并评估任务
+统一协调    PositionUpdateService（位于两个模块之外）
+            ├─ 1. Positions.Contract.IPositionUpdate 提交观测并返回更新结果
+            └─ 2. Dispatch.Contract.IDispatchEvaluation 仅在更新生效时评估任务
 ```
 
 若 Positions 调用 Dispatch，而 Dispatch 又查询 Positions，两个模块就互相依赖。可以让 Backend 的用例先调用 Positions 接收观测，只有更新生效时才把只读快照传给 Dispatch。两个模块都不需要引用对方的实现。离线输入一次有效更新和一次被拒绝的旧观测，应只触发一次评估。
+
+若统计和看板都需要独立响应位置变化，可在提交后发布 `PositionChanged` 事件。已由协调 Service 触发的同一次评估不再订阅该事件。离线检查新增统计订阅者后，原有评估次数不变。模块内事件机制按需引入，无需额外部署消息代理。
 
 区分代码依赖和消息流向。Backend 发请求、Edge 回报结果可以共用消息契约，两端无需互相引用业务项目。若只是增加一个只读看板，直接复用查询即可，无需引入上面的协调用例。

@@ -19,14 +19,14 @@
 
 业务 Model 可以包含自身的判断和更新规则。例如 `ScraperState.IsWithinTolerance(target, tolerance)` 只判断有效位置是否落在目标容差内。位置缺测时返回未知。结果只描述位置偏差，不能单独证明机械到位。
 
-以 Backend 收到位置观测后评估待调度任务为例。
+以 Backend 收到位置观测后评估待调度任务为例。协调服务位于两个业务模块之外，只依赖它们的公开契约。下图同时展示模块内部实现。
 
 ```text
 MQTT 回调 → 解码消息，交给 PositionUpdateService
-  1. PositionUpdateService 调用 PositionService
+  1. PositionUpdateService → Positions.Contract.IPositionUpdate → PositionService
      ├─ DevicePosition.Observe 判断观测是否更新当前状态
      └─ PositionService 通过存储适配器保存变化，提交后返回只读快照
-  2. 当前状态更新生效后，PositionUpdateService 将快照交给 DispatchService
+  2. 更新生效后，协调服务将快照映射为评估输入 → Dispatch.Contract.IDispatchEvaluation → DispatchService
      ├─ DispatchTask 按本任务的质量和时效要求判断位置是否可用
      └─ DispatchService 协调保存评估结果
 ```
@@ -72,7 +72,46 @@ Backend 和 Edge 都按已有业务流程命名 Service。以 `Edge/Machines/Scr
 2. `ScraperAlarmService` 依据同一次采集的故障观测和相关状态，返回报警变化。位置缺测时仍处理独立有效的故障信号。
 3. `ScraperReportService` 接收快照和报警变化，统一交给发布器。采用此分工后，移除前两项原有的直接发布调用，避免重复上报。
 
-协调 Service 只安排步骤和传递结果。简单的单向查询可以直接调用。离线用记录调用的替身验证顺序，输入一帧含有效故障和缺测位置的数据，检查报警仍进入上报步骤，同一份结果只提交一次。
+协调 Service 只安排步骤和传递结果。同一模块内的简单查询可以直接调用。离线用记录调用的替身验证顺序，输入一帧含有效故障和缺测位置的数据，检查报警仍进入上报步骤，同一份结果只提交一次。
+
+### 跨模块公开哪些内容
+
+以 Backend 的位置模块为例，下列文件按实际调用需求创建。
+
+```text
+Positions/
+  Contract/IPositionQuery.cs        查询只读快照
+  Contract/PositionSnapshot.cs      设备标识、位置及单位、采样时间、质量
+  Contract/IPositionUpdate.cs       提交观测，返回是否生效及快照
+  Contract/PositionChanged.cs       多个独立消费者需要时公开变化事件
+  Service/PositionService.cs        实现查询和更新接口
+  Model/DevicePosition.cs           维护位置状态
+```
+
+跨模块调用方只引用提供方的 Contract。需要立即拿到结果时直接调用契约方法。需要先后顺序时由 Service 协调。统计等独立消费者可在自己的 `Event/` 下处理提交后的事件。不要用事件订阅顺序安排必经步骤。
+
+`Constant/` 按业务职责分文件存放模块内部业务常量，`Enum/` 存放内部枚举。其他模块需要理解位置质量时，由 Positions 在 `Contract/` 定义公开的 `PositionQuality`，由提供方映射内部值。PLC 缺测码留在协议实现，调度允许的数据年龄留在任务参数。避免把这些值集中到全局常量类。
+
+同一项目内的目录无法强制隔离访问。评审时检查 Dispatch 的类型引用，确认只使用 Positions 的公开契约。离线用假的 `IPositionQuery` 返回过期快照，验证调度拒绝这份位置且无需访问位置表。
+
+### 每个枚举一个同名文件
+
+Backend 和 Edge 的手写枚举都保留业务前缀。例如刮板机的运行状态和控制模式分别定义在 `Scraper/Enum/ScraperRunningState.cs` 和 `Scraper/Enum/ScraperControlMode.cs`。即使两者都描述设备状态，也不合并到 `ScraperStateEnum.cs`。
+
+跨模块公开的枚举同样单独成文件，例如 `Positions/Contract/PositionQuality.cs`。调用方复用该类型。评审时核对每个文件只定义一个枚举，去掉 `.cs` 后的文件名与类型名完全一致。
+
+### 业务常量按职责拆分
+
+Backend 和 Edge 统一采用“模块名 + 职责 + Constant”，类名与文件名一致。以下是刮板机模块中三种职责都有业务常量时的示例。
+
+```text
+Scraper/Constant/
+  ScraperAlarmConstant.cs
+  ScraperStateConstant.cs
+  ScraperCommandConstant.cs
+```
+
+即使只有报警服务使用某个固定的内部报警分类标识，也放进 `ScraperAlarmConstant`。不要把三类常量集中到 `ScraperConstant.cs`，也不预建空类。检查新增报警分类时，状态和命令常量文件应保持不变。现场可调的报警阈值由配置或任务参数提供。
 
 ### 什么时候给 Service 配接口
 
@@ -83,7 +122,7 @@ Backend 和 Edge 都按已有业务流程命名 Service。以 `Edge/Machines/Scr
 ### 新增代码前，先问什么变化会让它跟着改
 
 - **业务变化**：例如 MQTT Handler 映射位置观测，Positions 更新可信快照；调度 Service 读取快照、调用规则并协调保存。任务对象维护合法状态转换。判断位置年龄是否满足任务要求，即使写成静态纯函数也归 `Dispatch`，复杂到需要独立测试时可放 `Dispatch/Rule/PositionEligibility.cs`。不要在回调和 Service 各写一遍。
-- **固定值变化**：单处用局部 `const`，同类共用可用私有常量；同模块多个类共享同一含义才提取模块常量类。枚举跟随使用它表达状态的业务。现场可调的阈值走配置或任务参数，点表缺测码跟协议版本，多端约定的线码跟契约。数值相同不代表应共享。
+- **固定值变化**：业务常量从首次使用起就按职责放入所属模块的 `Constant/`。枚举跟随使用它表达状态的业务。现场可调的阈值走配置或任务参数，点表缺测码跟协议版本，多端约定的线码跟契约。数值相同不代表应共享。
 - **纯计算复用**：先用 .NET 标准库，单处逻辑留在调用点或私有方法。多个协议共用的位提取先留在 `Protocols`；确有独立模块需要且输入、单位、边界行为和变化原因都一致，再考虑本端根目录 `Utils/`。按能力命名，优先无状态静态方法，不默认套 `Common/`。扩展方法也按同一标准归属。
 - **通用日志辅助**：一个工具一个文件。需要统一注册、补充公共字段或脱敏时，按[日志规范](../observability/events.md)放在本端 `Utils/LogUtils.cs`，与其他工具并列，不另建日志目录。业务事件仍由观察到事实的模块记录。
 - **外部依赖变化**：读库、发布 MQTT、访问 PLC 交给对应适配器，不放进静态工具类。需要切换实现或离线替换时再引入接口，不为每个 Service 固定生成接口、Manager 和 Repository。
