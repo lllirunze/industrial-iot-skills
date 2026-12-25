@@ -76,7 +76,7 @@
 
 - [x] 各机型在 `Edge/Machines/<机型>/Protocol/` 内维护 PLC 点表和编解码，TCP 驱动独立管理连接与收发。见[机型协议](skills/development/references/device-integration/drivers.md)。
 
-- [ ] 用刮板机示例确定一台设备对应哪些对象，谁创建、持有和释放它们。
+- [x] 每个 Edge 实例由 Machine 私有持有本机实时状态，消费者只读取快照。见[刮板机状态与生命周期](skills/development/references/device-integration/drivers.md)。
 - [ ] 划分 Machine、State、Config 和 Rule 的职责，说明何时需要独立成类。
 - [ ] 对照刮板机、抛料机和装船机，说明共同能力与机型特有行为如何用接口、组合或继承表达。
 - [x] 区分连接状态、最后可信位置和调度可用性，明确各自的维护者。见[状态归属](skills/architecture/references/system-design/boundaries.md)。
