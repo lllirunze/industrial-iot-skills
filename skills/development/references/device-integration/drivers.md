@@ -103,6 +103,79 @@ await publisher.PublishAsync(snapshot, cancellationToken);
 
 离线分别输入上表三种样本，验证各自的数值和单位。再替换设备编号，检查三种机型均拒绝错目标观测且原快照不变。
 
+### 离线调试如何选数据源
+
+- **日常开发**用内存样本。验证业务规则时直接传入观测，验证解码时从模拟帧开始。两种方式都复用项目中的机型对象，无需启动 PLC、消息代理或数据库。
+- **协议联调**优先选支持目标协议和点表的现成 PLC 模拟器，在隔离测试环境中让 Edge 通过正常 TCP 驱动只读采集。若模拟器不支持现场自定义报文，先回放固定帧并注明未覆盖的通信行为，无需自建整套模拟平台。
+- **现场验证**留到设备就绪且获得授权后，由现场团队核对真实点位、倍率和采样时序。模拟通过只能说明已覆盖的样本符合预期。
+
+**Edge 测试先按机型分目录，再按业务链路分测试类。** 在独立测试项目中沿用正式模块的机型名称。测试类和文件采用 `<机型><业务链路>Tests` 命名，机型专用样本和测试替身放在同一目录。只为项目实际涉及的机型和链路建文件。
+
+```text
+tests/Edge.Tests/
+├── Edge.Tests.csproj
+└── Machines/
+    ├── Scraper/
+    │   ├── ScraperCollectionTests.cs
+    │   └── ScraperMock.cs             多个测试复用构造逻辑时再建
+    ├── Discharger/
+    │   └── DischargerCollectionTests.cs
+    └── ShipLoader/
+        └── ShipLoaderCollectionTests.cs
+```
+
+例如 `ScraperCollectionTests` 从模拟报文验证到链速快照。新增刮板机报警链路时，在同一目录增加 `ScraperAlarmTests.cs`。采集链路内部拆分解析类或服务时，无需跟着拆分测试文件。
+
+`Edge.Tests` 引用 `Edge`，复用正式的协议解析和机型代码。不要在 `Edge` 下建 `Mock/` 或反向引用测试项目。上文的 `SimulatorV1` 仅用于独立教学示例。外部 PLC 模拟器联调仍使用正常 TCP 驱动。验收时单独发布 Edge，检查项目引用、编译输入和发布目录，确认没有引入测试程序集、模拟源码或样本文件。
+
+**模拟数据的写法由项目决定。** 以方便维护和重复验证为准，不统一限定格式。例如下面的刮板机载荷可以在测试中直接写成 `byte[] payload = { 0x00, 0x50 };`，也可以从测试项目的 JSON 样本 `{"DeviceId":"D01","PayloadHex":"0050"}` 读取并用 `Convert.FromHexString` 还原。按需选用一种即可，避免将同一份数据在代码和文件里各维护一遍。无论样本来自哪里，都用下表的快照断言验证。
+
+**只读回放示例。** 下表使用虚构的教学帧，供项目编写测试时参考。设备编号来自测试输入，载荷仅含一个大端无符号 16 位整数，每单位代表 0.01 m/s。沿用上表 E01 绑定 D01 的设置，依次执行以下步骤。
+
+| 输入 | 处理 | 验收断言 |
+| --- | --- | --- |
+| D01，载荷 `00 50` | `ScraperV1` 解码得到 80，换算后交给 `ScraperMachine.Observe` | `GetSnapshot()` 返回 D01，链速 0.8 m/s，质量有效。记下版本号 |
+| D02，载荷 `00 64` | 拒绝不属于本机的观测 | D01 链速仍为 0.8 m/s，版本号不变 |
+
+这组断言用于采集测试。上面的 `edge-factory` 装配示例没有实现帧解码和快照更新。
+
+### 运行刮板机采集链路测试
+
+将 [测试项目](../../assets/scraper-collection/tests/Edge.Tests/Edge.Tests.csproj) 所在的 `assets/scraper-collection/` 整个目录复制到技能包外，进入副本根目录。使用 .NET 8 或 10 SDK，首次还原需要 NuGet 包源或缓存。
+
+```sh
+dotnet test ./tests/Edge.Tests/Edge.Tests.csproj
+```
+
+完整项目应通过五个测试，其中 [ScraperCollectionTests](../../assets/scraper-collection/tests/Edge.Tests/Machines/Scraper/ScraperCollectionTests.cs) 包含三个基础采集测试。测试直接构造载荷，通过 `Observe` 调用机型协议解码，最后读取快照。除上表两项外，另验 `00 00` 是有效零值，空载荷则表示缺测。示例只演示单线程内存采集，未覆盖 TCP 拆包、设备身份认证、并发读写或真实点表。
+
+其他机型沿用同样的断言思路，按各自协议准备输入，不能套用刮板机倍率。下表为离线验收样本，只有刮板机提供完整代码。各实例先读有效值，再送入其他设备的观测，最后送入本机缺测样本。
+
+| 实例 | 有效快照 | 错设备输入 | 本机缺测 |
+| --- | --- | --- | --- |
+| D01 刮板机 | 链速 0.8 m/s | D02 输入后值和版本不变 | 当前链速未知 |
+| D02 抛料机 | 抛轮转速 600 rpm | D03 输入后值和版本不变 | 当前转速未知 |
+| D03 装船机 | 臂架伸出 12.3 m | D01 输入后值和版本不变 | 当前伸出长度未知 |
+
+同时运行三个实例时，每次只向一个实例提交观测，另两个实例的快照和版本均应保持不变。
+
+### 典型异常示例：主动 TCP 断线后恢复采集
+
+同一副本中可单独运行 [两个重连测试](../../assets/scraper-collection/tests/Edge.Tests/Machines/Scraper/ScraperReconnectTests.cs)。
+
+```sh
+dotnet test ./tests/Edge.Tests/Edge.Tests.csproj --filter FullyQualifiedName~ScraperReconnectTests
+```
+
+[连接服务](../../assets/scraper-collection/src/Edge/Communication/Tcp/Service/TcpConnectionService.cs) 负责重试、超时和等待日志。测试通过内存流和模拟建连委托代替套接字，不打开网络连接。[测试配置](../../assets/scraper-collection/tests/Edge.Tests/appsettings.json) 使用 1 秒重试间隔、1 秒日志周期和 3 秒单次连接超时，仅用于快速回放。正式项目按[断线等待约定](../observability/events.md)配置，已有驱动自带恢复时只保留一个重连入口。
+
+1. 旧会话读到链速 0.8 m/s，下一帧仅收到 `FF` 就断开。关闭旧流并丢弃残帧，保留上次链速但标记为失效。
+2. 首次立即重连。前两次模拟连接被拒绝，每次失败后等待固定间隔，第三次成功。等待期间独立输出进度，恢复日志只出现一次。两次失败是测试输入，服务没有次数上限。
+3. 新连接建立时旧值仍失效。新会话读完 `00 64` 后链速更新为 1.0 m/s，采样版本从 1 变为 2。
+4. 另一个测试在首次失败的延时期间取消，确认没有第二次尝试和恢复日志。
+
+实际接入时由单个接收循环结束旧会话、标记失效并调用 `ReconnectAsync`。传入的驱动委托负责响应取消、校验设备身份、清理失败连接，调用方负责释放返回的新会话。示例只验证离线恢复逻辑，未验证真实握手、驱动超时或现场设备。
+
 ### 刮板机如何按职责拆分
 
 离线工厂示例只展示机型选择。实际接入实时观测时，按下表组织 `Edge/Machines/Scraper/`。
@@ -171,7 +244,7 @@ public static class PositionCodec
 
 ### TCP 模块的统一入口
 
-其他模块只通过 `Edge/Communication/Tcp/Interface/ITcpService.cs` 调用 TCP 能力。启动时为实例绑定 `Service/TcpService.cs` 或实现同一契约的离线模拟器。业务调用方不直接依赖内部服务或底层连接。
+其他模块只通过 `Edge/Communication/Tcp/Interface/ITcpService.cs` 调用 TCP 能力。Edge 启动时绑定 `Service/TcpService.cs`，离线测试由 `Edge.Tests` 注入实现同一契约的测试替身。业务调用方不直接依赖内部服务或底层连接。
 
 - `TcpService` 协调连接、收发和可选心跳。轮询用的 `ReadAsync` 等待统一接收循环分发匹配帧，不另开读循环。主动上报也从该循环分发。
 - `SendAsync` 将已编码的报文交给发送服务。写入成功只证明本机写入。点表编解码仍归机型的 `Protocol/`。

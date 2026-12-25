@@ -11,7 +11,7 @@ description: 在已有工业数字孪生、IoT 与机械控制契约内实现功
 
 1. **找依据。** 读项目约束、同模块入口到副作用的调用链、相邻测试、协议与台账版本。用一句话写出正常输入、预期结果及不得发生的动作。没有设计记录时可从项目取证，缺失事实单列。
 2. **圈定最小改动。** 写 C# 先看下方「C# 写法」。沿用已有类型、配置入口与风格，每处改动都要能对应到本次行为或验证。无关改名、格式化、依赖升级和相邻重构留在范围外。涉及更改外部字段、完成条件、控制权或互斥范围时，说明影响和选项，待确认后再改相关部分。
-3. **新功能先跑通一条正向链路。** 从最小输入走到用户能观察的结果，补一条对应测试。保留契约、数据正确性和机械安全所需的约束。没有明确要求或已观察到的问题，就停在这里，不预加重试、补偿、缓存或通用框架。专题资料按本次需求选用。
+3. **新功能先跑通一条正向链路。** 从最小输入走到用户能观察的结果，补一条正常流程测试。日常开发不预先穷举异常场景，发现问题后补对应的回归测试。契约、数据正确性和机械安全要求的检查仍随功能验证。没有明确要求或已观察到的问题，就停在这里，不预加重试、补偿、缓存或通用框架。专题资料按本次需求选用。
 4. **修缺陷或补 DFX 时仍做最小改动。** 先用离线样本复现，或用明确的验收指标建立基线。找到最先偏离预期的位置，只在负责该行为的模块修正。复跑原正向用例和新增回归用例，达标即停。验证前核对连接目标和隔离方式，真实资源改用替身。
 
 新增类、常量或提取工具方法前，按下方「工程组织」确认业务归属和最小复用范围。先找已有规则，通过明确入口跨模块调用，避免反向依赖或循环依赖。业务 Model 封装自身状态、判断和更新规则，用例协调对象，独立周期任务由 Worker 触发与转交，通信接收和心跳复用组件已有机制。
@@ -20,7 +20,7 @@ description: 在已有工业数字孪生、IoT 与机械控制契约内实现功
 
 默认只实现一个 `Backend` 和多个单机 `Edge` 实例。Backend 向前端和 Unity 提供 REST API 和 SignalR 实时推送，负责 PostgreSQL 与 TimescaleDB 的写入、处理和查询。Edge 通过 TCP 收发 PLC 报文。实现 Edge 时先读下方「设备接入」，在启动处按配置组合机型对象、PLC 协议和驱动。Backend 和 Edge 通过各自的 Communication/Mqtt 适配器发布与订阅，业务对象只处理业务数据。
 
-新项目的仓库级目录用小写（如 `src/`、`tests/`），C# 项目目录及内部源码目录用 PascalCase。Backend 业务模块和 Edge 机型模块从每类首个文件起就按职责建目录，目录名用单数（如 `Model/`、`Service/`），不预建空目录。业务对象放在 `Model/`，REST 入参和出参放在 `Dto/`，数据库映射实体放在 `Entity/`，MQTT 载荷放在 `Message/`。对象转换放在所属模块的 `Mapper/`，普通字段优先复用映射组件。Service 调用本模块 `Validator/` 下的校验器检查请求参数。两端各设 `Communication/Mqtt/`，Edge 的 TCP 驱动放在 `Communication/Tcp/`，Backend 的实时推送放在 `Communication/SignalR/`。应用级配置类放在项目根目录的 `Config/`，通信和业务配置类放在所属模块的 `Config/`。Service 按实际业务职责拆分。多个 Service 需要按顺序协作时，由一个协调 Service 安排步骤。模块内可直接调用。接口放在所属模块的 `Interface/`，服务实现放在 `Service/`，不建 `Impl/` 或添加 `Impl` 后缀。跨模块只调用公开接口，多个独立消费者需要响应同一事实时再用事件。新业务类和对应测试分别放在同名文件里。让命名说明做什么，注释解释约束来源和误改后果。修改规则时同步更新相关注释。
+新项目的仓库级目录用小写（如 `src/`、`tests/`），C# 项目目录及内部源码目录用 PascalCase。Backend 业务模块和 Edge 机型模块从每类首个文件起就按职责建目录，目录名用单数（如 `Model/`、`Service/`），不预建空目录。业务对象放在 `Model/`，REST 入参和出参放在 `Dto/`，数据库映射实体放在 `Entity/`，MQTT 载荷放在 `Message/`。对象转换放在所属模块的 `Mapper/`，普通字段优先复用映射组件。Service 调用本模块 `Validator/` 下的校验器检查请求参数。两端各设 `Communication/Mqtt/`，Edge 的 TCP 驱动放在 `Communication/Tcp/`，Backend 的实时推送放在 `Communication/SignalR/`。应用级配置类放在项目根目录的 `Config/`，通信和业务配置类放在所属模块的 `Config/`。Service 按实际业务职责拆分。多个 Service 需要按顺序协作时，由一个协调 Service 安排步骤。模块内可直接调用。接口放在所属模块的 `Interface/`，服务实现放在 `Service/`，不建 `Impl/` 或添加 `Impl` 后缀。跨模块只调用公开接口，多个独立消费者需要响应同一事实时再用事件。独立业务类各用一个同名文件。测试按业务链路组织，从输入验证到可观察的结果，无需逐个源文件配测试。Edge 机型测试放在 `tests/Edge.Tests/Machines/<机型>/`，测试类按机型和业务链路命名。让命名说明做什么，注释解释约束来源和误改后果。修改规则时同步更新相关注释。
 
 **机械安全边界**：默认离线，不连接真实设备、生产库或消息代理，不下发、重发或复位。点位、身份、绑定、权限、模式、反馈新鲜度或占用不明时阻止新启动，保留授权停止、监测与故障处置路径。不得绕过联锁；普通软件停止不能替代独立安全系统或急停。断线、超时、取消等待不证明机械已停，保留未决状态和占用，先对账。
 
@@ -31,6 +31,8 @@ description: 在已有工业数字孪生、IoT 与机械控制契约内实现功
 - REST 入口、用例、状态、常量、工具类、基础与业务配置拆分、重启生效：[工程组织](references/engineering/implementation.md)
 - Java 转 C#、命名、注释、异步、DI 注册与 Worker 作用域：[C# 写法](references/languages/csharp/conventions.md)；需要自动检查时才取 [可合并的 .editorconfig 示例](assets/editorconfig/.editorconfig.example)
 - TCP 驱动与各机型的 PLC 协议（`Machines/<机型>/Protocol/`）：[设备接入](references/device-integration/drivers.md)
+- 刮板机离线采集链路的完整 xUnit 示例，运行步骤见「设备接入」。整包复制 `assets/scraper-collection/`，包含 [Edge.csproj](assets/scraper-collection/src/Edge/Edge.csproj)、[ScraperMachine.cs](assets/scraper-collection/src/Edge/Machines/Scraper/ScraperMachine.cs)、[ScraperV1.cs](assets/scraper-collection/src/Edge/Machines/Scraper/Protocol/ScraperV1.cs)、[ScraperState.cs](assets/scraper-collection/src/Edge/Machines/Scraper/Model/ScraperState.cs)、[Edge.Tests.csproj](assets/scraper-collection/tests/Edge.Tests/Edge.Tests.csproj) 和 [ScraperCollectionTests.cs](assets/scraper-collection/tests/Edge.Tests/Machines/Scraper/ScraperCollectionTests.cs)。
+- TCP 断线重连沿用上述采集示例。见 [TcpConfig.cs](assets/scraper-collection/src/Edge/Config/TcpConfig.cs)、[TcpConnectionService.cs](assets/scraper-collection/src/Edge/Communication/Tcp/Service/TcpConnectionService.cs)、[测试配置](assets/scraper-collection/tests/Edge.Tests/appsettings.json) 和 [ScraperReconnectTests.cs](assets/scraper-collection/tests/Edge.Tests/Machines/Scraper/ScraperReconnectTests.cs)。
 - 使用 .NET Host 管理启停，独立初始化服务协调就绪检查。见 [EdgeInitializer.cs](assets/edge-factory/Startup/EdgeInitializer.cs) 和 [SimulatedLinks.cs](assets/edge-factory/Startup/SimulatedLinks.cs)。
 - 多机型优先使用 Factory 校验选择、DI 创建实例。离线示例见上方「设备接入」，完整文件包括[EdgeConfig.cs](assets/edge-factory/Config/EdgeConfig.cs)、[EdgeFactory.csproj](assets/edge-factory/EdgeFactory.csproj)、[MachineFactory.cs](assets/edge-factory/Factory/MachineFactory.cs)、[DischargerMachine.cs](assets/edge-factory/Machines/Discharger/DischargerMachine.cs)、[IMachine.cs](assets/edge-factory/Machines/Interface/IMachine.cs)、[ScraperMachine.cs](assets/edge-factory/Machines/Scraper/ScraperMachine.cs)、[ShipLoaderMachine.cs](assets/edge-factory/Machines/ShipLoader/ShipLoaderMachine.cs)、[Program.cs](assets/edge-factory/Program.cs)、[appsettings.json](assets/edge-factory/appsettings.json)。
 - 前端与 Unity 实时更新、订阅授权、快照衔接：[SignalR 推送](references/messaging/signalr.md)

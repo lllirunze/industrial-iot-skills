@@ -33,6 +33,12 @@ jobs:
           dotnet --version
           dotnet test ./tests/Skills.Tests --framework net${{ matrix.sdk }}
 
+      - name: 验证刮板机离线采集链路
+        run: |
+          demo=$(mktemp -d)
+          cp -R skills/development/assets/scraper-collection/. "$demo/"
+          dotnet test "$demo/tests/Edge.Tests/Edge.Tests.csproj" --framework net${{ matrix.sdk }}
+
       - name: 验证 Edge 工厂装配与错配拒绝
         run: |
           demo=$(mktemp -d)

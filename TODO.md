@@ -69,7 +69,8 @@
 - [x] 暂时断线时保持运行，依赖任务持续等待并周期记录进度，恢复后继续，宿主关闭时取消。见[异常隔离与等待日志](skills/development/references/observability/events.md)。
 - [x] 确定跨模块调用规范。通过公开接口提供能力，Service 协调步骤，按需用 Event 通知独立消费者。内部常量和枚举留在所属模块。见[架构示例](skills/architecture/references/system-design/principles.md)和[工程组织](skills/development/references/engineering/implementation.md)。
 - [x] 默认直接调用接口或由 Service 协调，事件和 Channel 按需引入，跨端沿用 MQTT。见[位置更新示例](skills/development/references/engineering/implementation.md)。
-- [ ] 为异步消费说明顺序要求和队列满时的处理，分别考虑实时观测与命令回执。
+- [x] 同一队列内所有消息按入队顺序逐条处理，积压时不跳过、不合并，保留时效与去重校验。见[异步消费示例](skills/development/references/engineering/implementation.md)。
+- [ ] 确定异步消费队列满时如何接收新消息，分别考虑实时观测与命令回执。
 - [ ] 验证多个消费者同时读取状态时能拿到同一版本的完整快照。
 
 ## 5. 设备建模与实时状态
@@ -92,15 +93,28 @@
 - [ ] 绘制任务状态转换表，覆盖暂停、取消、失败和待核对，标出允许修改状态的入口。
 - [ ] 并列展示业务任务、命令阶段与机械实际状态，说明三者何时可以独立变化。
 - [ ] 设计多机协同时共享资源的占用与释放条件，覆盖同仓任务冲突。
-- [ ] 补充 T37/C42 重启恢复用例。D1 等待动作 17 只见回显 16 时保留 `WrittenLocally` 和占用，不自动重发或改派 D2。
-- [ ] 定义报警产生、去重、确认和恢复的规则，区分人工确认与故障消失。
-- [ ] 设计报警历史记录和查询示例，能还原一次报警从发生到恢复的时间线。
+- [x] 补充 [T37/C42 重启恢复用例](skills/development/references/persistence/transactions.md)。D1 等待动作 17 只见回显 16 时保留 `WrittenLocally` 和占用，不自动重发或改派 D2。
+- [x] 设备报警由 PLC 产生和解除，Edge 解析上报，Backend 记录展示。断线不解除报警。见[系统设计](skills/architecture/references/system-design/boundaries.md)和[工程组织](skills/development/references/engineering/implementation.md)。
+- [x] 同一设备的同一故障持续上报只记一条，PLC 解除后补填恢复时间，再次发生时新增。见[工程组织](skills/development/references/engineering/implementation.md)。
+- [x] 报警无需人工确认。Backend 落库并通过 SignalR 推送变化，中控台通过 REST 查询，中控同事直接通知现场技术人员处理。见[系统设计](skills/architecture/references/system-design/boundaries.md)。
+- [x] 报警字段按需精简。用六个字段演示报警发生、恢复和再次发生，查询历史与未恢复记录。见[工程组织](skills/development/references/engineering/implementation.md)。
 
 ## 7. 离线模拟与调试
 
-- [ ] 整理一条无需真实 PLC、消息代理或生产库的只读演示，从模拟帧走到当前快照和验收断言。
+- [x] 按业务链路组织测试，从输入验证到可观察的结果，不要求每个源文件配一个测试文件。见[报警链路示例](skills/development/references/engineering/implementation.md)。
+- [x] 日常新增功能默认测正常流程，发现问题后补对应的回归用例。已有回归和契约、数据正确性、机械安全要求的检查继续执行。见[工程组织](skills/development/references/engineering/implementation.md)。
+- [x] 新建 C# 项目默认使用 xUnit，已有项目沿用现有测试框架，避免并装或迁移。见[工程组织](skills/development/references/engineering/implementation.md)。
+- [x] 业务链路测试按验证目标和项目环境选择存储方案，内存替身、内存数据库、隔离测试库或临时容器均按需使用。见[工程组织](skills/development/references/engineering/implementation.md)。
+- [x] 日常开发用模拟数据，协议联调优先用现成 PLC 模拟器，设备就绪并获授权后再做现场验证。见[设备接入](skills/development/references/device-integration/drivers.md)。
+- [x] Edge 测试先按机型分目录，再按业务链路划分测试类，如 `Machines/Scraper/ScraperCollectionTests.cs`。见[设备接入](skills/development/references/device-integration/drivers.md)。
+- [x] 模拟数据和测试替身放在独立的 `tests/Edge.Tests/` 项目，机型样本按 `Machines/<机型>/` 组织，正式 Edge 不引用测试项目。见[设备接入](skills/development/references/device-integration/drivers.md)。
+- [x] 模拟数据的写法按项目需要决定，可直接用 C# 构造或从文件读取，无需重复维护同一样本。见[设备接入](skills/development/references/device-integration/drivers.md)。
+- [x] 整理刮板机只读回放示例，从模拟帧到当前快照，检查链速换算和错设备输入。见[设备接入](skills/development/references/device-integration/drivers.md)。
+- [x] 只为刮板机提供一套完整的[采集链路 xUnit 示例](skills/development/assets/scraper-collection/tests/Edge.Tests/Machines/Scraper/ScraperCollectionTests.cs)，其他机型参考其结构和[验收样本](skills/development/references/device-integration/drivers.md)。
 - [ ] 为三种机型分别准备有效、缺测和错设备样本，验证实例之间状态隔离。
-- [ ] 整理可重复执行的断线、迟到回执和程序重启场景，标明每一步可观察的结果与验证局限。
+- [x] 用刮板机 TCP 断线重连演示固定间隔重试、等待日志、丢弃残帧、新鲜数据恢复和取消等待。见[离线示例](skills/development/assets/scraper-collection/tests/Edge.Tests/Machines/Scraper/ScraperReconnectTests.cs)。
+- [x] 重启后按数据类型恢复。实时状态等 PLC 新观测，历史按需查库，未完成任务与未确认命令分别核对。见[系统设计](skills/architecture/references/system-design/boundaries.md)。
+- [x] 整理迟到回执、重复投递与再次重启的[离线回放步骤和验收条件](skills/development/references/persistence/transactions.md)，标明验证局限。
 
 ## 新想法收集区
 
