@@ -4,6 +4,9 @@ using Microsoft.Extensions.DependencyInjection;
 
 namespace Edge.Factory;
 
+/// <summary>根据独立台账校验绑定并选择当前实例的机型。</summary>
+/// <param name="services">当前宿主的服务容器。</param>
+/// <param name="config">待与独立台账核对的实例配置。</param>
 public sealed class MachineFactory(IServiceProvider services, EdgeConfig config)
 {
     // 独立的虚构台账。现场由部署系统提供可信绑定，不能从待校验的配置反推。
@@ -14,6 +17,9 @@ public sealed class MachineFactory(IServiceProvider services, EdgeConfig config)
         new("E03", "D03", "ShipLoader", "ShipLoaderV1", "SimulatorV1")
     ];
 
+    /// <summary>返回通过台账校验的机型实例。</summary>
+    /// <returns>当前宿主为该机型注册的单例。</returns>
+    /// <exception cref="InvalidOperationException">绑定不符、台账不唯一或机型未注册。</exception>
     public IMachine Create()
     {
         var expected = Registry.SingleOrDefault(row => row.EdgeId == config.EdgeId)
@@ -32,6 +38,8 @@ public sealed class MachineFactory(IServiceProvider services, EdgeConfig config)
     private static void Check(string field, string actual, string expected)
     {
         if (actual != expected)
+        {
             throw new InvalidOperationException($"Edge:{field} 与台账不符");
+        }
     }
 }

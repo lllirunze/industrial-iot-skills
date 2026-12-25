@@ -10,6 +10,7 @@ using Xunit;
 
 namespace Edge.Tests.Machines.Scraper;
 
+/// <summary>通过内存流模拟断线恢复和宿主取消。</summary>
 public sealed class ScraperReconnectTests
 {
     private readonly TcpConfig _config = new ConfigurationBuilder()
@@ -18,6 +19,8 @@ public sealed class ScraperReconnectTests
         .Build().GetRequiredSection("Tcp").Get<TcpConfig>()!;
     private readonly TestLog _log = new();
 
+    /// <summary>验证断线后丢弃残帧，直到新会话收到完整报文才恢复链速有效性。</summary>
+    /// <returns>完成断线回放、重连及新观测断言的任务。</returns>
     [Fact]
     public async Task Collection_DiscardsPartialFrameAndWaitsForFreshSpeed()
     {
@@ -40,7 +43,9 @@ public sealed class ScraperReconnectTests
         {
             token.ThrowIfCancellationRequested();
             if (++attempts <= 2)
+            {
                 throw new SocketException((int)SocketError.ConnectionRefused);
+            }
             return Task.FromResult<Stream>(new MemoryStream([0x00, 0x64]));
         }
 
@@ -65,6 +70,8 @@ public sealed class ScraperReconnectTests
         }
     }
 
+    /// <summary>验证宿主关闭时停止重试且不记录连接恢复。</summary>
+    /// <returns>完成取消等待和重试次数断言的任务。</returns>
     [Fact]
     public async Task Shutdown_CancelsRetryDelay()
     {
@@ -83,11 +90,26 @@ public sealed class ScraperReconnectTests
         Assert.DoesNotContain(_log.Messages, msg => msg.StartsWith("TCP 连接已恢复"));
     }
 
+    /// <summary>收集重连日志，供离线断言检查。</summary>
     private sealed class TestLog : ILogger<TcpConnectionService>
     {
         public ConcurrentQueue<string> Messages { get; } = new();
+        /// <summary>测试日志不维护作用域，返回 null。</summary>
+        /// <typeparam name="TState">作用域状态类型。</typeparam>
+        /// <param name="state">调用者提供的作用域状态。</param>
+        /// <returns>始终为 null。</returns>
         public IDisposable? BeginScope<TState>(TState state) where TState : notnull => null;
+        /// <summary>接收所有级别的测试日志。</summary>
+        /// <param name="level">待检查的日志级别。</param>
+        /// <returns>所有级别均返回 true。</returns>
         public bool IsEnabled(LogLevel level) => true;
+        /// <summary>将格式化后的消息按到达顺序放入测试队列。</summary>
+        /// <typeparam name="TState">日志状态类型。</typeparam>
+        /// <param name="level">本条日志的级别。</param>
+        /// <param name="id">本条日志的事件标识。</param>
+        /// <param name="state">待格式化的日志状态。</param>
+        /// <param name="error">关联异常，无异常时为 null。</param>
+        /// <param name="formatter">将状态和异常转换为断言文本的委托。</param>
         public void Log<TState>(LogLevel level, EventId id, TState state, Exception? error,
             Func<TState, Exception?, string> formatter) => Messages.Enqueue(formatter(state, error));
     }

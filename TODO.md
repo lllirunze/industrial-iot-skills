@@ -117,37 +117,54 @@
 - [x] 重启后按数据类型恢复。实时状态等 PLC 新观测，历史按需查库，未完成任务与未确认命令分别核对。见[系统设计](skills/architecture/references/system-design/boundaries.md)。
 - [x] 整理迟到回执、重复投递与再次重启的[离线回放步骤和验收条件](skills/development/references/persistence/transactions.md)，标明验证局限。
 
-## 8. 新 Skill 规划 · C# 编码风格与 Clean Code
+## 8. development · C# 编码风格与 Clean Code
 
-暂名 `csharp-style`。目标是让熟悉 Java 的开发者能读懂、写出并检查风格一致的 C# 代码。按下面的顺序逐项讨论，规则配上适用场景、推荐写法、反例、例外和检查方法。
+编码规范统一维护在现有的 [development](skills/development/SKILL.md) 技能包内。目标是让熟悉 Java 的开发者能读懂、写出并检查风格一致的 C# 代码。按下面的顺序逐项讨论，规则配上适用场景、推荐写法、反例、例外和检查方法。
 
 ### 8.1 确定范围和参考依据
 
 - [x] 盘点现有基础。开发技能已有 [C# 写法](skills/development/references/languages/csharp/conventions.md) 和 [.editorconfig 示例](skills/development/assets/editorconfig/.editorconfig.example)，覆盖基础命名、注释、缩进和部分命名检查。
-- [ ] 划清职责。用“统一命名并简化条件”“新增采集业务”“只读评审能否放行”三个请求区分新 Skill、development 和 quality，明确现有规范的维护位置。
-- [ ] 以 [Microsoft 常用 C# 约定](https://learn.microsoft.com/en-us/dotnet/csharp/fundamentals/coding-style/coding-conventions) 为起点，区分语言要求、社区惯例和团队偏好。说明接手旧项目时如何沿用现有规则。
+- [x] 统一命名、简化条件和新增采集业务归 [development](skills/development/SKILL.md)，风格细节集中在 [C# 写法](skills/development/references/languages/csharp/conventions.md)。只读评审和放行判断归 [quality](skills/quality/SKILL.md)。
+- [x] 选定 Microsoft C# 编码约定作为新项目首选，结合 Clean Code 和团队业务规范。已有项目沿用明确规则，缺省时参考微软约定。见[编码风格优先级](skills/development/references/languages/csharp/conventions.md#编码风格以微软约定为先)。
 
 ### 8.2 Coding Style · 同一段代码怎么写
 
-- [ ] 制作 Java 与 C# 命名对照表，覆盖类、接口、方法、属性、私有字段、常量、布尔值、异步方法和 MQTT、PLC 等缩写。
-- [ ] 确定文件排版规则，覆盖 `using` 顺序、命名空间、成员排列、缩进、大括号、空行和长参数换行。
-- [ ] 用设备状态示例比较 Java 的 getter/setter 与 C# 属性，说明何时选用 `get`、`private set`、`init` 和 `record`。
-- [ ] 用同一段采集代码对照 `var` 与显式类型、LINQ 与循环、表达式体与普通方法，标出影响可读性的取舍。
+- [x] 整理 [Java 与 C# 命名对照表](skills/development/references/languages/csharp/conventions.md#java-与-c-命名对照)，覆盖类型、成员、变量和行业缩写。
+- [x] 局部变量优先使用完整单词，如 `configuration`、`message`、`position`。见[C# 命名约定](skills/development/references/languages/csharp/conventions.md)。
+- [x] 按成员类型排列类内代码，讲解风格时配简短的 C# 示例。见[类内成员顺序](skills/development/references/languages/csharp/conventions.md#类内成员顺序)。
+- [x] C# 10 及以上的新项目采用[文件范围命名空间](skills/development/references/languages/csharp/conventions.md#文件范围命名空间)，在 [.editorconfig 示例](skills/development/assets/editorconfig/.editorconfig.example) 中设为建议。
+- [x] 方法声明和调用的短参数列表保持一行，过长时每个参数独占一行，缩进一级。见[方法参数换行](skills/development/references/languages/csharp/conventions.md#方法参数换行)。
+- [x] 新项目建议每行最多 120 个字符，优先换行，允许长 URL 等例外。见[代码行宽](skills/development/references/languages/csharp/conventions.md#代码行宽)和 [.editorconfig 示例](skills/development/assets/editorconfig/.editorconfig.example)。
+- [x] [using 分组与排序](skills/development/references/languages/csharp/conventions.md#using-分组与排序)依次为 System、外部组件、项目内部，组间空一行，组内按字母排序。
+- [x] [条件分支的大括号](skills/development/references/languages/csharp/conventions.md#条件分支的大括号)始终保留并独立换行，单行提前返回也遵循此规则。
+- [x] 每级缩进四个空格。同一小步骤内连续书写，业务步骤之间和方法之间空一行，方法体首尾不留空行。见[按业务步骤留空行](skills/development/references/languages/csharp/conventions.md#按业务步骤留空行)。
+- [x] C# 属性默认公开读写，使用 `get; set;`。已有只读契约保留。见[Java 读写方法与 C# 属性示例](skills/development/references/languages/csharp/conventions.md#属性默认公开读写)。
+- [x] 右侧类型明显时优先用 `var`，否则显式声明。见[局部变量的类型](skills/development/references/languages/csharp/conventions.md#局部变量的类型)。
+- [x] 简单查询优先用 LINQ，复杂业务和逐条异步操作优先用普通循环。见[设备筛选与采集示例](skills/development/references/languages/csharp/conventions.md#linq-与普通循环)。
+- [x] 简单取值、判断和计算优先用表达式体，多步业务流程用块体方法。见[刮板机快照读取与状态更新](skills/development/references/languages/csharp/conventions.md#表达式体与块体方法)。
 
 ### 8.3 Clean Code · 让维护者读懂业务
 
-- [ ] 用刮板机采集流程演示如何给方法划分职责、简化参数和嵌套判断，说明何时保留简单代码，避免过度拆分。
+- [x] 业务方法最多直接声明 5 个参数，超过 5 个就封装相关参数。见[报警历史查询与分页示例](skills/development/references/languages/csharp/conventions.md#方法参数数量)。
+- [x] [单个类最多 300 行有效代码](skills/development/references/languages/csharp/conventions.md#类的长度)，空行、纯空白行和纯注释行不计，超过上限按职责拆分。
+- [x] [每个方法最多 50 行有效代码](skills/development/references/languages/csharp/conventions.md#方法长度)，空行、纯空白行和纯注释行不计，超过上限按职责拆分。
+- [x] [方法内最多 4 层嵌套](skills/development/references/languages/csharp/conventions.md#方法内最多-4-层嵌套)，方法体本身为第 0 层，出现第 5 层时必须重构。
+- [x] [优先分开判断并提前返回](skills/development/references/languages/csharp/conventions.md#优先分开判断并提前返回)。同一步骤中条件简单、处理完全相同时可合并。
+- [ ] 用刮板机采集流程演示如何划分方法职责和简化参数，说明何时保留简单代码，避免过度拆分。
 - [ ] 用链速示例区分缺测、真实零值和过期值，统一单位、可空类型、返回值与异常的表达。
 - [ ] 用 TCP 重连示例检查异步命名、取消传递、资源释放和重复日志，给出保留原行为的重构前后对照。
-- [ ] 约定 XML 文档与行内注释的用途，用点表倍率解释哪些约束值得记录，哪些注释只是在重复代码。
+- [x] 所有类和公共方法必须写 XML 文档注释，其他成员按需添加。行内注释说明业务约束和原因。见[点表倍率示例](skills/development/references/languages/csharp/conventions.md#xml-文档与行内注释)。
+- [x] XML 文档、行内注释和业务说明以中文为主，保留英文专业术语和代码标识符的原始拼写。见[注释语言示例](skills/development/references/languages/csharp/conventions.md#xml-文档与行内注释)。
+- [x] [公共方法 XML 注释](skills/development/references/languages/csharp/conventions.md#xml-文档与行内注释)完整描述用途、每个参数、返回值和对外异常的触发条件。没有返回值或相应异常时省略对应标签。
+- [x] 关键业务步骤标注意图，复杂逻辑解释原因和约束，避免逐行复述。见[方法内部注释](skills/development/references/languages/csharp/conventions.md#方法内部注释)。
 - [ ] 为重构示例补业务链路回归测试，验证原有 JSON 字段、数据库映射、协议值和可观察结果保持兼容。
 
 ### 8.4 自动检查与交付
 
-- [ ] 整理规则清单，分别注明哪些由格式化工具处理、哪些由 [.NET 分析器](https://learn.microsoft.com/en-us/dotnet/fundamentals/code-analysis/style-rules/) 检查、哪些需要人工判断。
+- [x] 采用提示、警告、错误三级检查，区分格式化工具、分析器、编译器和人工评审各自的检查范围。见[分级清单](skills/development/references/languages/csharp/conventions.md#按严重程度分级检查)。
 - [ ] 基于现有模板提供可合并的 `.editorconfig`，先用 SDK 自带能力。用正反样例验证提示、警告和构建错误的实际效果。
 - [ ] 在示例副本验证 [dotnet format](https://learn.microsoft.com/en-us/dotnet/core/tools/dotnet-format) 的本地修复与 CI 检查。用 `--verify-no-changes` 检查格式，另跑构建和测试，避免旧项目首次接入就产生全库改动。
-- [ ] 打包独立技能，更新入口索引、README、安装脚本、包测试与路由验收。验证单独安装后仍能使用示例和检查清单。
+- [ ] 完成规范后，单独安装 `development` 到临时项目，验证能从入口找到 C# 指南、配置模板和重构示例。
 
 ## 新想法收集区
 

@@ -10,7 +10,7 @@ description: 在已有工业数字孪生、IoT 与机械控制契约内实现功
 **通用能力优先复用。** 先查项目已有实现和 .NET 标准库，再查组织内部共享的 NuGet 包（二方件），其次评估成熟的第三方包。能满足需求就直接复用，只为剩余缺口写代码，并说明原因。避免重复封装。Edge 普通设备状态按配置周期全量上报，即使数值不变也照发。优先用现有进程和存储解决问题，新增中间件前说明具体需求、现有方案的局限和额外运维成本。
 
 1. **找依据。** 读项目约束、同模块入口到副作用的调用链、相邻测试、协议与台账版本。用一句话写出正常输入、预期结果及不得发生的动作。没有设计记录时可从项目取证，缺失事实单列。
-2. **圈定最小改动。** 写 C# 先看下方「C# 写法」。沿用已有类型、配置入口与风格，每处改动都要能对应到本次行为或验证。无关改名、格式化、依赖升级和相邻重构留在范围外。涉及更改外部字段、完成条件、控制权或互斥范围时，说明影响和选项，待确认后再改相关部分。
+2. **圈定最小改动。** 写 C# 或按要求重构时，先看下方「C# 写法」。新项目优先采用微软约定。讲解编码风格时，每条规则配一个简短的 C# 示例，只展示相关代码。沿用已有类型、配置入口与风格，每处改动都要能对应到本次行为或验证。无关改名、格式化、依赖升级和相邻重构留在范围外。涉及更改外部字段、完成条件、控制权或互斥范围时，说明影响和选项，待确认后再改相关部分。
 3. **新功能先跑通一条正向链路。** 从最小输入走到用户能观察的结果，补一条正常流程测试。日常开发不预先穷举异常场景，发现问题后补对应的回归测试。契约、数据正确性和机械安全要求的检查仍随功能验证。没有明确要求或已观察到的问题，就停在这里，不预加重试、补偿、缓存或通用框架。专题资料按本次需求选用。
 4. **修缺陷或补 DFX 时仍做最小改动。** 先用离线样本复现，或用明确的验收指标建立基线。找到最先偏离预期的位置，只在负责该行为的模块修正。复跑原正向用例和新增回归用例，达标即停。验证前核对连接目标和隔离方式，真实资源改用替身。
 
@@ -29,7 +29,7 @@ description: 在已有工业数字孪生、IoT 与机械控制契约内实现功
 ## 按需读取，不要一次加载全部
 
 - REST 入口、用例、状态、常量、工具类、基础与业务配置拆分、重启生效：[工程组织](references/engineering/implementation.md)
-- Java 转 C#、命名、注释、异步、DI 注册与 Worker 作用域：[C# 写法](references/languages/csharp/conventions.md)；需要自动检查时才取 [可合并的 .editorconfig 示例](assets/editorconfig/.editorconfig.example)
+- [C# 写法](references/languages/csharp/conventions.md) 集中维护编码风格与 Clean Code 规则，涵盖 Java 转 C#、命名、注释、异步、DI 注册与 Worker 作用域。需要自动检查时参考[可合并的 .editorconfig 示例](assets/editorconfig/.editorconfig.example)
 - TCP 驱动与各机型的 PLC 协议（`Machines/<机型>/Protocol/`）：[设备接入](references/device-integration/drivers.md)
 - 刮板机离线采集链路的完整 xUnit 示例，运行步骤见「设备接入」。整包复制 `assets/scraper-collection/`，包含 [Edge.csproj](assets/scraper-collection/src/Edge/Edge.csproj)、[ScraperMachine.cs](assets/scraper-collection/src/Edge/Machines/Scraper/ScraperMachine.cs)、[ScraperV1.cs](assets/scraper-collection/src/Edge/Machines/Scraper/Protocol/ScraperV1.cs)、[ScraperState.cs](assets/scraper-collection/src/Edge/Machines/Scraper/Model/ScraperState.cs)、[Edge.Tests.csproj](assets/scraper-collection/tests/Edge.Tests/Edge.Tests.csproj) 和 [ScraperCollectionTests.cs](assets/scraper-collection/tests/Edge.Tests/Machines/Scraper/ScraperCollectionTests.cs)。
 - TCP 断线重连沿用上述采集示例。见 [TcpConfig.cs](assets/scraper-collection/src/Edge/Config/TcpConfig.cs)、[TcpConnectionService.cs](assets/scraper-collection/src/Edge/Communication/Tcp/Service/TcpConnectionService.cs)、[测试配置](assets/scraper-collection/tests/Edge.Tests/appsettings.json) 和 [ScraperReconnectTests.cs](assets/scraper-collection/tests/Edge.Tests/Machines/Scraper/ScraperReconnectTests.cs)。
