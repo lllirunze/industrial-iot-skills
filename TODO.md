@@ -117,6 +117,38 @@
 - [x] 重启后按数据类型恢复。实时状态等 PLC 新观测，历史按需查库，未完成任务与未确认命令分别核对。见[系统设计](skills/architecture/references/system-design/boundaries.md)。
 - [x] 整理迟到回执、重复投递与再次重启的[离线回放步骤和验收条件](skills/development/references/persistence/transactions.md)，标明验证局限。
 
+## 8. 新 Skill 规划 · C# 编码风格与 Clean Code
+
+暂名 `csharp-style`。目标是让熟悉 Java 的开发者能读懂、写出并检查风格一致的 C# 代码。按下面的顺序逐项讨论，规则配上适用场景、推荐写法、反例、例外和检查方法。
+
+### 8.1 确定范围和参考依据
+
+- [x] 盘点现有基础。开发技能已有 [C# 写法](skills/development/references/languages/csharp/conventions.md) 和 [.editorconfig 示例](skills/development/assets/editorconfig/.editorconfig.example)，覆盖基础命名、注释、缩进和部分命名检查。
+- [ ] 划清职责。用“统一命名并简化条件”“新增采集业务”“只读评审能否放行”三个请求区分新 Skill、development 和 quality，明确现有规范的维护位置。
+- [ ] 以 [Microsoft 常用 C# 约定](https://learn.microsoft.com/en-us/dotnet/csharp/fundamentals/coding-style/coding-conventions) 为起点，区分语言要求、社区惯例和团队偏好。说明接手旧项目时如何沿用现有规则。
+
+### 8.2 Coding Style · 同一段代码怎么写
+
+- [ ] 制作 Java 与 C# 命名对照表，覆盖类、接口、方法、属性、私有字段、常量、布尔值、异步方法和 MQTT、PLC 等缩写。
+- [ ] 确定文件排版规则，覆盖 `using` 顺序、命名空间、成员排列、缩进、大括号、空行和长参数换行。
+- [ ] 用设备状态示例比较 Java 的 getter/setter 与 C# 属性，说明何时选用 `get`、`private set`、`init` 和 `record`。
+- [ ] 用同一段采集代码对照 `var` 与显式类型、LINQ 与循环、表达式体与普通方法，标出影响可读性的取舍。
+
+### 8.3 Clean Code · 让维护者读懂业务
+
+- [ ] 用刮板机采集流程演示如何给方法划分职责、简化参数和嵌套判断，说明何时保留简单代码，避免过度拆分。
+- [ ] 用链速示例区分缺测、真实零值和过期值，统一单位、可空类型、返回值与异常的表达。
+- [ ] 用 TCP 重连示例检查异步命名、取消传递、资源释放和重复日志，给出保留原行为的重构前后对照。
+- [ ] 约定 XML 文档与行内注释的用途，用点表倍率解释哪些约束值得记录，哪些注释只是在重复代码。
+- [ ] 为重构示例补业务链路回归测试，验证原有 JSON 字段、数据库映射、协议值和可观察结果保持兼容。
+
+### 8.4 自动检查与交付
+
+- [ ] 整理规则清单，分别注明哪些由格式化工具处理、哪些由 [.NET 分析器](https://learn.microsoft.com/en-us/dotnet/fundamentals/code-analysis/style-rules/) 检查、哪些需要人工判断。
+- [ ] 基于现有模板提供可合并的 `.editorconfig`，先用 SDK 自带能力。用正反样例验证提示、警告和构建错误的实际效果。
+- [ ] 在示例副本验证 [dotnet format](https://learn.microsoft.com/en-us/dotnet/core/tools/dotnet-format) 的本地修复与 CI 检查。用 `--verify-no-changes` 检查格式，另跑构建和测试，避免旧项目首次接入就产生全库改动。
+- [ ] 打包独立技能，更新入口索引、README、安装脚本、包测试与路由验收。验证单独安装后仍能使用示例和检查清单。
+
 ## 新想法收集区
 
 <!-- 在下方追加，示例格式为「- [ ] 在什么场景下，需要决定或验证什么」。 -->
