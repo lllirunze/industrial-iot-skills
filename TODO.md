@@ -62,12 +62,13 @@
 - [x] Backend 和 Edge 的 MQTT 模块统一通过 `IMqttService` 对外，`MqttService` 协调连接、发布和订阅。见[MQTT 模块分工](skills/development/references/messaging/receipts.md)。
 - [x] TCP 对外统一使用 `Interface/ITcpService.cs`，由 `Service/TcpService.cs` 协调内部服务。见[设备接入](skills/development/references/device-integration/drivers.md)。
 - [x] TCP 按连接、接收、发送和可选心跳拆分 Service，共用一个会话和唯一读循环。见[设备接入](skills/development/references/device-integration/drivers.md)。
-- [x] 按任务性质划分 Worker。周期采集、上报和归档按需独立运行，接收与心跳归通信模块，状态变化按事件通知。见[后台任务分工](skills/development/references/engineering/implementation.md)。
+- [x] 按任务性质划分 Worker。周期采集、上报和归档按需独立运行，接收与心跳归通信模块，状态变化按需通知。见[后台任务分工](skills/development/references/engineering/implementation.md)。
 - [x] 暂定按业务选择跳过、合并、排队或延后执行。见[Worker 调度策略](skills/development/references/engineering/implementation.md)。
 - [ ] 结合具体项目的执行耗时、数据时效和积压情况，复核暂定调度策略。
-- [ ] 规定后台任务异常时的隔离范围、退出条件和取消流程。
-- [x] 确定跨模块调用规范。通过公开接口提供能力，Service 协调步骤，Event 通知独立消费者。内部常量和枚举留在所属模块。见[架构示例](skills/architecture/references/system-design/principles.md)和[工程组织](skills/development/references/engineering/implementation.md)。
-- [ ] 用一次位置变化比较直接调用、Service 协调、进程内事件、Channel 和 MQTT 的适用边界。
+- [x] MQTT 和主动 TCP 在 `appsettings.json` 中分别配置固定重连间隔，等待日志独立计时，修改后重启生效。见[配置示例](skills/development/references/observability/events.md)。
+- [x] 暂时断线时保持运行，依赖任务持续等待并周期记录进度，恢复后继续，宿主关闭时取消。见[异常隔离与等待日志](skills/development/references/observability/events.md)。
+- [x] 确定跨模块调用规范。通过公开接口提供能力，Service 协调步骤，按需用 Event 通知独立消费者。内部常量和枚举留在所属模块。见[架构示例](skills/architecture/references/system-design/principles.md)和[工程组织](skills/development/references/engineering/implementation.md)。
+- [x] 默认直接调用接口或由 Service 协调，事件和 Channel 按需引入，跨端沿用 MQTT。见[位置更新示例](skills/development/references/engineering/implementation.md)。
 - [ ] 为异步消费说明顺序要求和队列满时的处理，分别考虑实时观测与命令回执。
 - [ ] 验证多个消费者同时读取状态时能拿到同一版本的完整快照。
 

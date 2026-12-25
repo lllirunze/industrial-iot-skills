@@ -66,7 +66,7 @@ return services.GetRequiredKeyedService<IMachine>(config.MachineType);
 | `dotnet run -- --mqtt-offline` | 保留本地模拟采集，跳过上报，随后停止 |
 | `dotnet run -- --tcp-offline` | 保留诊断，跳过模拟采集与上报，随后停止 |
 
-正式项目按以下顺序组织，独立周期任务交给 Worker，通信收发由通信模块管理。用明确的就绪状态协调服务，不依赖注册先后或固定等待时长。
+示例运行一轮后退出仅用于离线验收。正式项目遇到暂时断线时保持运行，按[持续等待和恢复日志](../observability/events.md)处理。按以下顺序组织，独立周期任务交给 Worker，通信收发由通信模块管理。用明确的就绪状态协调服务，不依赖注册先后或固定等待时长。
 
 ```text
 启动 → 读取配置 → 注册依赖 → 核对台账并装配 → 初始化通信 → 按依赖开放任务
