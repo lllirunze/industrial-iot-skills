@@ -77,12 +77,13 @@
 - [x] 各机型在 `Edge/Machines/<机型>/Protocol/` 内维护 PLC 点表和编解码，TCP 驱动独立管理连接与收发。见[机型协议](skills/development/references/device-integration/drivers.md)。
 
 - [x] 每个 Edge 实例由 Machine 私有持有本机实时状态，消费者只读取快照。见[刮板机状态与生命周期](skills/development/references/device-integration/drivers.md)。
-- [ ] 划分 Machine、State、Config 和 Rule 的职责，说明何时需要独立成类。
-- [ ] 对照刮板机、抛料机和装船机，说明共同能力与机型特有行为如何用接口、组合或继承表达。
+- [x] 机型入口、实时状态和配置分开维护，复杂判断按需独立成 Rule。见[刮板机职责划分](skills/development/references/device-integration/drivers.md)。
+- [x] 多机型默认采用接口与组合。公共能力由 IMachine 声明，通用逻辑通过组件复用，专属行为留在各机型。见[三种机型示例](skills/development/references/device-integration/drivers.md)。
 - [x] 区分连接状态、最后可信位置和调度可用性，明确各自的维护者。见[状态归属](skills/architecture/references/system-design/boundaries.md)。
-- [ ] 列出哪些状态只驻留内存，哪些保存为当前快照或历史样本，明确重启后的可信度。
-- [ ] 用断线、重连、乱序和缺测样本验证最后可信值、质量与时间如何呈现。
-- [ ] 定义状态变化的通知条件，验证重复观测不会重复触发业务，质量变化也能被看见。
+- [x] Edge 和 Backend 用内存快照，PostgreSQL 保存最后可信状态，TimescaleDB 保存历史。重启后等待有效新观测。见[存储与恢复验证](skills/development/references/persistence/transactions.md)。
+- [x] 优先复用现有组件和二方件，避免重复封装。默认不加 Redis，新增中间件前评估需求和运维成本。见[组件选型](skills/architecture/references/system-design/principles.md)。
+- [x] 断线默认保留最后可信值和原采样时间并标明失效，允许按现场与属性调整展示。见[断线、重连、乱序和缺测验收样本](skills/architecture/references/digital-twin/synchronization.md)。
+- [x] 普通设备状态按配置周期全量上报，数值不变也发送，不做差量比对。重复采样标识不重复触发业务，质量随快照传递。见[三周期样例](skills/development/references/messaging/receipts.md)。
 
 ## 6. 任务、调度与报警
 

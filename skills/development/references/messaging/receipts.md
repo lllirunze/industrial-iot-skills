@@ -26,7 +26,11 @@ Backend 和 Edge 各自把连接、Topic、序列化和订阅放在 `Communicati
 
 新项目示例采用 `{direction}/{version}/{function}[/{deviceId}]`：`e2b` 为 Edge → Backend，`b2e` 为 Backend → Edge，功能用一个小写英文单词。按功能固定层级，仅非单机功能可省略设备段，如公共通知 `b2e/v1/notice`。设备 ID 在同一主题空间内唯一；保留大小写，拒绝空段、`/`、`+`、`#`。多站点设备重名时先确认隔离方案。
 
-以虚构的装船机 E03 / D03 为例。Driver 读到 `00 7B`，ShipLoaderV1 按[位置解码样本](../device-integration/drivers.md)得到 12.3 m，机型对象更新臂架伸出长度。Edge 发布器从快照构造以下消息，发往 `e2b/v1/telemetry/D03`。Backend 可订阅 `e2b/v1/telemetry/+` 汇集获授权的设备观测。
+普通状态定时全量上报。每个上报周期从同一版快照读取消息契约约定的全部属性，保留各自的采样时间和质量。无需比较上次发送值。重复发送同一次采样不能刷新采样时间，也不能重复触发业务。数值相同但实际重新采样时，保留新的采样标识。命令回执独立发送。
+
+用模拟时钟连续触发三个上报周期。前两周期使用同一份快照，第三周期只改变质量。假发布器应收到三次完整上报，前两次的采样标识相同，第三次能看到质量变化。周期之间没有额外的变化上报。
+
+下面的虚构装船机 E03 / D03 示例只约定一个观测属性。Driver 读到 `00 7B`，ShipLoaderV1 按[位置解码样本](../device-integration/drivers.md)得到 12.3 m，机型对象更新臂架伸出长度。Edge 发布器从快照构造以下消息，发往 `e2b/v1/telemetry/D03`。Backend 可订阅 `e2b/v1/telemetry/+` 汇集获授权的设备观测。
 
 ```json
 {
