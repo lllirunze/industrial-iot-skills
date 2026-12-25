@@ -16,6 +16,8 @@ description: 在已有工业数字孪生、IoT 与机械控制契约内实现功
 
 新增类、常量或提取工具方法前，按下方「工程组织」确认业务归属和最小复用范围。先找已有规则，通过明确入口跨模块调用，避免反向依赖或循环依赖。业务 Model 封装自身状态、判断和更新规则，用例协调对象，独立周期任务由 Worker 触发与转交，通信接收和心跳复用组件已有机制。
 
+新项目默认只实现采集、查询和展示。仅做监测时不生成控制端点、命令订阅、PLC 控制写入或调度模块。远程控制和自动调度分别按已确认的需求增加。
+
 默认只实现一个 `Backend` 和多个单机 `Edge` 实例。Backend 向前端和 Unity 提供 REST API 和 SignalR 实时推送，负责 PostgreSQL 与 TimescaleDB 的写入、处理和查询。Edge 通过 TCP 收发 PLC 报文。实现 Edge 时先读下方「设备接入」，在启动处按配置组合机型对象、PLC 协议和驱动。Backend 和 Edge 通过各自的 Communication/Mqtt 适配器发布与订阅，业务对象只处理业务数据。
 
 新项目的仓库级目录用小写（如 `src/`、`tests/`），C# 项目目录及内部源码目录用 PascalCase。Backend 业务模块和 Edge 机型模块从每类首个文件起就按职责建目录，目录名用单数（如 `Model/`、`Service/`），不预建空目录。业务对象放在 `Model/`，REST 入参和出参放在 `Dto/`，数据库映射实体放在 `Entity/`，MQTT 载荷放在 `Message/`。对象转换放在所属模块的 `Mapper/`，普通字段优先复用映射组件。Service 调用本模块 `Validator/` 下的校验器检查请求参数。两端各设 `Communication/Mqtt/`，Edge 的 TCP 驱动放在 `Communication/Tcp/`，Backend 的实时推送放在 `Communication/SignalR/`。应用级配置类放在项目根目录的 `Config/`，通信和业务配置类放在所属模块的 `Config/`。Service 按实际业务职责拆分。多个 Service 需要按顺序协作时，由一个协调 Service 安排步骤。模块内可直接调用。接口放在所属模块的 `Interface/`，服务实现放在 `Service/`，不建 `Impl/` 或添加 `Impl` 后缀。跨模块只调用公开接口，多个独立消费者需要响应同一事实时再用事件。新业务类和对应测试分别放在同名文件里。让命名说明做什么，注释解释约束来源和误改后果。修改规则时同步更新相关注释。
