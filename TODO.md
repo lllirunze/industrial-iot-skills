@@ -47,13 +47,13 @@
 
 - [x] 基础配置集中在实例的 `appsettings.json`，机型业务配置独立存放，需追溯的任务参数归数据库。见[配置来源](skills/architecture/references/cloud-edge/ownership.md)。
 - [x] 应用级配置类放在项目根目录的 `Config/`，通信和业务配置类放在所属模块的 `Config/`。类名统一使用 `Config` 后缀。见[配置类与配置来源](skills/development/references/engineering/implementation.md)。
-- [ ] 列出必填项、可用默认值的字段及校验失败后的处理方式。
+- [x] 按启用能力区分启动必填项与可选项，明确默认值及校验失败后的处理。见[配置校验](skills/development/references/engineering/implementation.md)。
 - [x] 明确 Edge 启动时按台账核对设备、机型、协议和驱动，运行中不热切换目标。见[机型装配](skills/development/references/device-integration/drivers.md)。
 - [x] 现场配置外置，升级保留实例文件。见[配置发布与升级](skills/development/references/engineering/implementation.md)。
 - [x] 所有配置文件修改都在重启受影响实例并通过校验后生效。见[生效条件](skills/architecture/references/cloud-edge/ownership.md)和[离线验证](skills/development/references/engineering/implementation.md)。
-- [ ] 比较启动处直接装配与提取 Factory 的适用场景，明确新增机型时需要修改的位置。
-- [ ] 列出设备对象、连接、Worker 和数据库上下文的依赖注入生命周期与释放责任。
-- [ ] 画出初始化、就绪、部分启动失败、正常关闭和重启恢复的顺序。
+- [x] 多机型由 Factory 校验并选择，DI 创建对象。见[装配步骤](skills/development/references/device-integration/drivers.md)和[离线示例](skills/development/assets/edge-factory/Program.cs)。
+- [x] 按职责选择 Singleton、Scoped 和 Transient，明确会话与数据库上下文的释放责任。见[注册和 Worker 作用域示例](skills/development/references/languages/csharp/conventions.md)。
+- [x] .NET Host 管理启停，独立初始化服务协调装配与就绪检查。见[启动、部分失败与恢复顺序](skills/development/references/device-integration/drivers.md)和[离线示例](skills/development/assets/edge-factory/Startup/EdgeInitializer.cs)。
 
 ## 4. Worker 与模块协作
 
@@ -62,7 +62,7 @@
 - [x] Backend 和 Edge 的 MQTT 模块统一通过 `IMqttService` 对外，`MqttService` 协调连接、发布和订阅。见[MQTT 模块分工](skills/development/references/messaging/receipts.md)。
 - [x] TCP 对外统一使用 `Interface/ITcpService.cs`，由 `Service/TcpService.cs` 协调内部服务。见[设备接入](skills/development/references/device-integration/drivers.md)。
 - [x] TCP 按连接、接收、发送和可选心跳拆分 Service，共用一个会话和唯一读循环。见[设备接入](skills/development/references/device-integration/drivers.md)。
-- [ ] 用采集、上报、心跳和归档说明哪些工作需要独立 Worker，哪些可以共用执行循环。
+- [x] 按任务性质划分 Worker。周期采集、上报和归档按需独立运行，接收与心跳归通信模块，状态变化按事件通知。见[后台任务分工](skills/development/references/engineering/implementation.md)。
 - [ ] 比较定时触发与事件触发，明确上一轮未完成时是跳过、排队还是合并。
 - [ ] 规定后台任务异常时的隔离范围、退出条件和取消流程。
 - [x] 确定跨模块调用规范。通过公开接口提供能力，Service 协调步骤，Event 通知独立消费者。内部常量和枚举留在所属模块。见[架构示例](skills/architecture/references/system-design/principles.md)和[工程组织](skills/development/references/engineering/implementation.md)。

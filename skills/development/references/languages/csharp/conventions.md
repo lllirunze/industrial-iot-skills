@@ -12,19 +12,65 @@
 
 先把长条件提取成具名判断，让主流程按发生顺序读下去。注释写给下一位维护者：公开方法说明输入单位、返回值、异常与副作用；复杂分支交代约束来源、为什么和改错后果。比如把 `// 返回 null` 改为 `// 设备断线时位置未知；填 0 会被当成已回原点。` 修改规则时同步改注释和边界测试，不逐行翻译语法。
 
-## 从 Java 迁移一个后台消费单元
+## 按职责选择依赖注入生命周期
 
-Spring Bean 的作用域不能机械照搬。常驻消费者通常为 `Singleton`，共享状态需并发保护；仓储或上下文常为 `Scoped`，每个独立单元创建作用域；`Transient` 每次解析新建。下面是使用 Microsoft.Extensions.DependencyInjection 的类内片段，`Receipt` 与 `IReceiptHandler` 由项目提供。
+团队默认按状态需要保留多久来注册。一个 Edge 宿主绑定一台设备。下表中的单例只在本宿主内共享。
+
+| 对象 | 注册方式 | 谁管理与释放 |
+|---|---|---|
+| 启动校验后的只读配置、MachineFactory、选中的机型对象 | Singleton | 宿主共享，不跨实例共享设备状态。并发访问要保护可变状态 |
+| TCP 和 MQTT 连接服务 | Singleton | 服务在断开时释放旧会话，重连创建新会话。停止时关闭当前会话 |
+| 常驻 Worker | AddHostedService，宿主按单例管理 | 宿主通知取消，Worker 等待在途工作退出，容器释放服务 |
+| Backend 业务 Service、Repository、持有事务状态的数据库上下文 | Scoped | HTTP 请求使用请求作用域。后台每个独立工作项创建作用域，执行完成后由作用域释放其创建的可释放依赖 |
+| 轻量无状态 Validator | Transient | 每次解析新建。注入同一个 Service 后随该实例复用，不保证每次调用都新建 |
+
+容器创建的单例由宿主容器释放。自行创建后传给容器的可释放实例由创建者负责释放。数据库组件若提供线程安全的共享入口，可按组件约定注册，仍应隔离每个任务的连接使用和事务状态。
+
+### Edge 注册示例
+
+以下是启动处的注册片段，`services` 为当前宿主的服务集合，`config` 为已校验的只读配置。完整机型注册与工厂调用见[机型装配](../../device-integration/drivers.md)。通信实现及其内部依赖由实际项目提供。
 
 ```csharp
+services.AddSingleton(config);
+services.AddSingleton<MachineFactory>();
+services.AddKeyedSingleton<IMachine, ScraperMachine>("Scraper");
+services.AddSingleton<ITcpService, TcpService>();
+services.AddSingleton<IMqttService, MqttService>();
+```
+
+### Backend 注册和回执处理示例
+
+假设项目已有 `ReceiptWorker`、`ReceiptService`、`ReceiptRepository`、`ReceiptValidator` 和数据库上下文。Service 通过构造函数接收仓储与校验器，仓储使用当前作用域的数据库上下文。将注册放在启动处，使用 `Microsoft.Extensions.DependencyInjection`。
+
+```csharp
+services.AddScoped<ReceiptDbContext>();
+services.AddScoped<ReceiptRepository>();
+services.AddScoped<ReceiptService>();
+services.AddTransient<ReceiptValidator>();
+services.AddHostedService<ReceiptWorker>();
+```
+
+在 `ReceiptWorker` 中注入作用域工厂。下面是类内片段，接收循环每取到一条回执就调用一次 `ConsumeAsync`。
+
+```csharp
+private readonly IServiceScopeFactory _scopeFactory;
+
+public ReceiptWorker(IServiceScopeFactory scopeFactory)
+{
+    _scopeFactory = scopeFactory;
+}
+
 private async Task ConsumeAsync(Receipt receipt, CancellationToken cancellationToken)
 {
-    // 并行回执各用自己的数据库上下文，避免共享跟踪状态。
     await using var scope = _scopeFactory.CreateAsyncScope();
-    var handler = scope.ServiceProvider.GetRequiredService<IReceiptHandler>();
-    await handler.HandleAsync(receipt, cancellationToken);
+    var service = scope.ServiceProvider.GetRequiredService<ReceiptService>();
+    await service.HandleAsync(receipt, cancellationToken);
 }
 ```
+
+不要把 Scoped 仓储或 Service 注入单例 Worker 的构造函数，也不要在作用域结束后继续使用它们。离线开启 `ValidateScopes` 和 `ValidateOnBuild`，用可记录释放次数的数据库替身验证两个并行工作项分别使用独立上下文，同一工作项内重复解析返回同一实例。正常返回和异常退出都应各释放一次。
+
+## 从 Java 迁移一个后台消费单元
 
 | Java 习惯 | C# 落点与验证 |
 |---|---|

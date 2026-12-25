@@ -14,7 +14,7 @@ description: 在已有工业数字孪生、IoT 与机械控制契约内实现功
 3. **新功能先跑通一条正向链路。** 从最小输入走到用户能观察的结果，补一条对应测试。保留契约、数据正确性和机械安全所需的约束。没有明确要求或已观察到的问题，就停在这里，不预加重试、补偿、缓存或通用框架。专题资料按本次需求选用。
 4. **修缺陷或补 DFX 时仍做最小改动。** 先用离线样本复现，或用明确的验收指标建立基线。找到最先偏离预期的位置，只在负责该行为的模块修正。复跑原正向用例和新增回归用例，达标即停。验证前核对连接目标和隔离方式，真实资源改用替身。
 
-新增类、常量或提取工具方法前，按下方「工程组织」确认业务归属和最小复用范围。先找已有规则，通过明确入口跨模块调用，避免反向依赖或循环依赖。业务 Model 封装自身状态、判断和更新规则，用例协调对象，Worker 只负责触发与转交。
+新增类、常量或提取工具方法前，按下方「工程组织」确认业务归属和最小复用范围。先找已有规则，通过明确入口跨模块调用，避免反向依赖或循环依赖。业务 Model 封装自身状态、判断和更新规则，用例协调对象，独立周期任务由 Worker 触发与转交，通信接收和心跳复用组件已有机制。
 
 默认只实现一个 `Backend` 和多个单机 `Edge` 实例。Backend 向前端和 Unity 提供 REST API 和 SignalR 实时推送，负责 PostgreSQL 与 TimescaleDB 的写入、处理和查询。Edge 通过 TCP 收发 PLC 报文。实现 Edge 时先读下方「设备接入」，在启动处按配置组合机型对象、PLC 协议和驱动。Backend 和 Edge 通过各自的 Communication/Mqtt 适配器发布与订阅，业务对象只处理业务数据。
 
@@ -27,8 +27,10 @@ description: 在已有工业数字孪生、IoT 与机械控制契约内实现功
 ## 按需读取，不要一次加载全部
 
 - REST 入口、用例、状态、常量、工具类、基础与业务配置拆分、重启生效：[工程组织](references/engineering/implementation.md)
-- Java 转 C#、命名、注释、异步与依赖注入：[C# 写法](references/languages/csharp/conventions.md)；需要自动检查时才取 [可合并的 .editorconfig 示例](assets/editorconfig/.editorconfig.example)
+- Java 转 C#、命名、注释、异步、DI 注册与 Worker 作用域：[C# 写法](references/languages/csharp/conventions.md)；需要自动检查时才取 [可合并的 .editorconfig 示例](assets/editorconfig/.editorconfig.example)
 - TCP 驱动与各机型的 PLC 协议（`Machines/<机型>/Protocol/`）：[设备接入](references/device-integration/drivers.md)
+- 使用 .NET Host 管理启停，独立初始化服务协调就绪检查。见 [EdgeInitializer.cs](assets/edge-factory/Startup/EdgeInitializer.cs) 和 [SimulatedLinks.cs](assets/edge-factory/Startup/SimulatedLinks.cs)。
+- 多机型优先使用 Factory 校验选择、DI 创建实例。离线示例见上方「设备接入」，完整文件包括[EdgeConfig.cs](assets/edge-factory/Config/EdgeConfig.cs)、[EdgeFactory.csproj](assets/edge-factory/EdgeFactory.csproj)、[MachineFactory.cs](assets/edge-factory/Factory/MachineFactory.cs)、[DischargerMachine.cs](assets/edge-factory/Machines/Discharger/DischargerMachine.cs)、[IMachine.cs](assets/edge-factory/Machines/Interface/IMachine.cs)、[ScraperMachine.cs](assets/edge-factory/Machines/Scraper/ScraperMachine.cs)、[ShipLoaderMachine.cs](assets/edge-factory/Machines/ShipLoader/ShipLoaderMachine.cs)、[Program.cs](assets/edge-factory/Program.cs)、[appsettings.json](assets/edge-factory/appsettings.json)。
 - 前端与 Unity 实时更新、订阅授权、快照衔接：[SignalR 推送](references/messaging/signalr.md)
 - MQTT 消息映射、订阅、去重与回显匹配：[消息处理](references/messaging/receipts.md)
 - 新项目 Backend 的 Service 通过所属模块的 `Repository/` 读写数据库，暂优先使用 SqlSugar，已有项目沿用现有 ORM。PostgreSQL、TimescaleDB、事务与恢复见[持久化](references/persistence/transactions.md)

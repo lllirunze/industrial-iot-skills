@@ -30,20 +30,56 @@
 2. 按 `Protocol` 选择点表及解码规则，按 `Driver` 选择底层通信实现，按 `MachineType` 选择业务对象。点表版本和 MQTT 消息版本独立演进。更换 PLC 字段布局但物理含义不变时，复用机型类与 MQTT 映射。
 3. Worker 只协调采集和上报。不同机型通过共同的观测行为协作，机型独有能力留在各自模块。禁止在 Worker、MQTT 回调和 Backend 各写一份机型分支。未知机型、点表、驱动或绑定冲突要指出字段并拒绝装配相关业务，不默认选第一台机器。保留独立诊断、已有监测和授权停止路径。
 
-下面是启动装配和一次只读采集的 C# 片段。类型由项目提供，`options` 已通过上述校验，`sample` 来自绑定设备。启动代码只执行一次。
+### 用 Factory 选机型，用 DI 创建对象
+
+新建多机型 Edge 时，`Program.cs` 登记机型名称和实现类，`Factory/MachineFactory.cs` 检查实例绑定并选择机型。.NET 依赖注入容器（DI）负责创建对象、传入构造参数和释放资源。只有单一固定实现且无需按配置选择时，启动处直接注册即可。
+
+以 E01 为例，启动时在 [Program.cs](../../assets/edge-factory/Program.cs) 注册以下对应关系。注册时还没有创建三台机器。
 
 ```csharp
-ITcpService tcpService = drivers.Create(options.Driver, options.DeviceId);
-var protocol = protocols.Create(options.Protocol);
-IMachine machine = options.MachineType switch
-{
-    "Scraper" => new ScraperMachine(options.DeviceId),
-    "Discharger" => new DischargerMachine(options.DeviceId),
-    "ShipLoader" => new ShipLoaderMachine(options.DeviceId),
-    _ => throw new InvalidOperationException("未知 Edge:MachineType")
-};
+services.AddSingleton(config);
+services.AddKeyedSingleton<IMachine, ScraperMachine>("Scraper");
+services.AddKeyedSingleton<IMachine, DischargerMachine>("Discharger");
+services.AddKeyedSingleton<IMachine, ShipLoaderMachine>("ShipLoader");
+services.AddSingleton<MachineFactory>();
+```
 
-// 将已装配的 tcpService、protocol 和 machine 注入 Worker。以下是每轮采集的主体。
+Host 启动时调用初始化服务的 `StartAsync`，由它执行 `factory.Create()`。[MachineFactory.cs](../../assets/edge-factory/Factory/MachineFactory.cs) 先核对独立台账，全部字段匹配后才执行下面这行代码。
+
+```csharp
+return services.GetRequiredKeyedService<IMachine>(config.MachineType);
+```
+
+配置值为 `Scraper` 时，容器找到 `ScraperMachine`，将已注册的 `EdgeConfig` 传入其构造函数。示例的单例范围是一个进程内的一台设备。只有工厂按名称解析机型。正式宿主复用现有容器，把选中的对象传给 Worker，不在服务注册或采集循环中另建容器。
+
+**离线运行** 将 [示例项目](../../assets/edge-factory/EdgeFactory.csproj) 所在的 `assets/edge-factory/` 整个目录复制到技能包外的临时目录，进入副本后执行 `dotnet run`。使用完整 .NET 8 或 10 SDK，示例通过共享框架使用 DI，无需启动 Web 服务。输出应为 `E01 → D01 刮板机 (ScraperV1)`。
+
+- 只将 [appsettings.json](../../assets/edge-factory/appsettings.json) 中的 `MachineType` 改成 `Discharger`，重新运行应提示 `Edge:MachineType 与台账不符`，退出码为 1。
+- 再按表中 E02 行同时改对五项配置，重新运行应输出 `E02 → D02 抛料机 (DischargerV1)`。新增机型时补实现类、注册、台账和测试，工厂的通用核对逻辑保持不变。
+### Host 如何管理启动和关闭
+
+`Program.cs` 读取配置并注册 `services.AddHostedService<EdgeInitializer>();`。Host 调用 [EdgeInitializer.cs](../../assets/edge-factory/Startup/EdgeInitializer.cs) 的 `StartAsync` 和 `StopAsync`。示例只核对协议和驱动键，用 [SimulatedLinks.cs](../../assets/edge-factory/Startup/SimulatedLinks.cs) 模拟通信就绪状态。输出用于展示分支，不创建真实连接。
+
+| 在示例副本中运行 | 预期行为 |
+|---|---|
+| `dotnet run` | 模拟采集和上报各一次，随后停止 |
+| `dotnet run -- --mqtt-offline` | 保留本地模拟采集，跳过上报，随后停止 |
+| `dotnet run -- --tcp-offline` | 保留诊断，跳过模拟采集与上报，随后停止 |
+
+正式项目按以下顺序组织，独立周期任务交给 Worker，通信收发由通信模块管理。用明确的就绪状态协调服务，不依赖注册先后或固定等待时长。
+
+```text
+启动 → 读取配置 → 注册依赖 → 核对台账并装配 → 初始化通信 → 按依赖开放任务
+关闭 → 停止接收新任务 → 取消循环并等待在途工作退出 → 关闭连接 → 释放容器
+重启 → 重新校验配置和身份 → 建立新会话 → 核对未决记录和新反馈 → 重新判断就绪
+```
+
+- 启动检查应有超时和取消路径。若启动中途抛错，初始化方负责清理已取得的资源，不能只依赖正常关闭回调。运行中失联要撤销相关就绪状态。连接恢复不代表业务数据已经刷新。
+- 真实宿主使用 `await host.RunAsync();` 替换示例中连续的启动和停止调用。停止期间保留必要的监测和授权停止路径。未决命令保留最后证据和占用，重启不自动重发。
+
+下面的离线片段演示同一轮采集后立即上报，需项目提供采集接口及协议实现。如果上报有独立周期，采集端只更新快照，由 ReportWorker 定期读取并发布，见[后台任务分工](../engineering/implementation.md)。
+
+```csharp
 // 轮询示例中，ReadAsync 通过连接的统一接收入口取得匹配帧。
 var frame = await tcpService.ReadAsync(protocol.ReadPlan, cancellationToken);
 var sample = protocol.Decode(frame);

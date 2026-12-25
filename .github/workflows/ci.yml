@@ -33,6 +33,28 @@ jobs:
           dotnet --version
           dotnet test ./tests/Skills.Tests --framework net${{ matrix.sdk }}
 
+      - name: 验证 Edge 工厂装配与错配拒绝
+        run: |
+          demo=$(mktemp -d)
+          cp -R skills/development/assets/edge-factory/. "$demo/"
+          dotnet run --project "$demo" > "$demo/ok.log"
+          grep -F 'E01 → D01 刮板机 (ScraperV1)' "$demo/ok.log"
+          grep -F '模拟上报完成' "$demo/ok.log"
+          grep -F '离线演示已停止' "$demo/ok.log"
+          dotnet run --project "$demo" --no-build -- --mqtt-offline > "$demo/mqtt.log"
+          grep -F '模拟采集完成' "$demo/mqtt.log"
+          grep -F 'MQTT 未就绪' "$demo/mqtt.log"
+          dotnet run --project "$demo" --no-build -- --tcp-offline > "$demo/tcp.log"
+          grep -F 'TCP 未就绪' "$demo/tcp.log"
+          if grep -F '模拟上报完成' "$demo/mqtt.log" "$demo/tcp.log" || grep -F '模拟采集完成' "$demo/tcp.log"; then
+            exit 1
+          fi
+          sed -i 's/"Scraper"/"Discharger"/' "$demo/appsettings.json"
+          if dotnet run --project "$demo" > "$demo/result.log" 2>&1; then
+            exit 1
+          fi
+          grep -F 'Edge:MachineType 与台账不符' "$demo/result.log"
+
   installers:
     runs-on: ubuntu-latest
     timeout-minutes: 10

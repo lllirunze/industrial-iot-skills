@@ -40,7 +40,9 @@ src/
       Repository/PositionRepository.cs  位置查询与持久化
     Dispatch/                有调度需求才加任务和占用规则
   Edge/
-    Program.cs               读取本实例配置，装配机型、协议和驱动
+    Program.cs               读取实例配置，向 DI 容器注册机型、协议和驱动
+    Startup/EdgeInitializer.cs  由 .NET Host 调用，协调启动检查和退出
+    Factory/MachineFactory.cs  校验实例绑定，按机型键从容器取得业务对象
     appsettings.json         实例基础配置，包括日志、MQTT、PLC 和设备绑定
     Config/EdgeConfig.cs     实例身份与机型选择
     Config/ScraperConfig.json  刮板机实例的专属业务参数示例
@@ -104,6 +106,10 @@ Backend/Dispatch/
 **通用工具默认一个工具一个文件。** Backend 和 Edge 各自在本端根目录的 `Utils/` 放跨模块复用、与业务无关的计算或技术辅助代码，不套 `Common/`。需要统一日志辅助时，直接用 `Utils/LogUtils.cs`，与其他工具文件并列，不为单个文件建 `Logging/`。业务模块决定记录什么，宿主负责日志输出。只有多个独立类确实需要分组时才增设子目录。
 
 **Edge 按设备变化点组合，不照搬后端分层。** 例如检查只有两个文件的刮板机模块，应看到 `Scraper/Model/ScraperState.cs` 和 `Scraper/Service/ScraperStateService.cs`，不应看到两个文件直接放在 `Scraper/` 下或空的 `Rule/`。PLC 点表、字段编解码、单位换算与握手映射由各机型的 `Protocol/` 按版本维护。点表倍率归对应协议版本，不归机型常量或两端共享工具。若换点表但解码后仍是同一物理值，Backend 不应跟着改。
+
+## 按触发方式划分后台任务
+
+周期采集、周期上报和定时归档各有独立周期时，分别由 Worker 触发。通信组件负责接收与心跳，业务状态变化按需通知独立消费者。仅当两步总在同一次触发中顺序完成且允许相互等待时，才共用一个执行循环。例如周期上报受网络延迟影响时，采集应能独立推进。
 
 ## 先画对象如何协作
 
