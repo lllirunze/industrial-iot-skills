@@ -26,15 +26,24 @@
 
 ## Backend 与 Edge 的 MQTT 消息契约
 
-普通订阅可让多个匹配的客户端分别收到消息。共享订阅由组内成员分担消息，不能按设备绑定挑选执行者。参见 [MQTT 5.0 §4.8](https://docs.oasis-open.org/mqtt/mqtt/v5.0/os/mqtt-v5.0-os.html)。以下主题是项目示例，首版只读时仅需第一行。
+新项目默认使用 `{direction}/{version}/{function}[/{deviceId}]`。按方向、契约主版本、业务功能、设备依次组织。已有项目沿用原契约，不因命名偏好直接改线上主题。
+
+- `e2b` 表示 Edge 发布给 Backend，`b2e` 表示 Backend 发布给 Edge。版本写作 `v1`、`v2`，不是应用版本。
+- 功能用一个小写英文单词。每个方向、版本和功能固定一种层级，不由发布者临时省略 ID。命令号、任务号等放入载荷。
+- 单机观测、命令与回执必须带设备 ID，保持台账大小写，非空且不含 `/`、`+`、`#`。只有明确不针对单机的功能才用三段，不带尾斜杠。缺少目标的命令一律拒绝，不解释为广播。
+
+以下为示例，首版只读时仅需第一行：
 
 | Topic | 发布方 → 订阅方 | 消费方职责 |
 |---|---|---|
-| `v1/sites/{site}/devices/{device}/telemetry` | Edge → Backend | 核对来源、单位、质量和采样顺序，更新孪生状态 |
-| `v1/sites/{site}/devices/{device}/commands` | Backend → 指定 Edge | 校验授权、目标与时效后转交用例 |
-| `v1/sites/{site}/devices/{device}/receipts` | Edge → Backend | 按设备和命令关联证据，只推进已确认阶段 |
+| `e2b/v1/telemetry/D01` | Edge → Backend | 核对来源、单位、质量和采样顺序，更新孪生状态 |
+| `b2e/v1/command/D01` | Backend → 指定 Edge | 校验授权、目标与时效后转交用例 |
+| `e2b/v1/receipt/D01` | Edge → Backend | 按设备和命令关联证据，只推进已确认阶段 |
+| `b2e/v1/notice` | Backend → 获准订阅的 Edge | 非控制类公共通知，不触发设备动作 |
 
-Backend 可订阅 `v1/sites/A/devices/+/telemetry` 汇集观测。D01 的 Edge 只订阅本机命令主题 `v1/sites/A/devices/D01/commands`，不同设备不能共享一个命令消费组。已有固定主题时优先保留兼容映射。代理按认证身份限制发布与订阅，接收侧再核对主题、载荷和本机绑定。
+Backend 可在授权范围内订阅 `e2b/v1/telemetry/+` 汇集观测。D01 的 Edge 精确订阅 `b2e/v1/command/D01`，不订阅 `b2e/v1/command/+`。普通订阅可让多个匹配者收到消息；共享订阅按组分担消息，不能按设备绑定挑选执行者。参见 [MQTT 5.0 §4.8](https://docs.oasis-open.org/mqtt/mqtt/v5.0/os/mqtt-v5.0-os.html)。
+
+方向前缀不证明身份。代理按认证身份限制发布与订阅，接收侧核对主题、载荷及站点与设备绑定。多站点共用同一主题空间时，设备 ID 必须在该空间内唯一；若各站都有 D01，先隔离主题空间或约定全局 ID，不能只靠载荷里的站点字段隔离路由。
 
 ### 需要单独建 Contracts 吗
 

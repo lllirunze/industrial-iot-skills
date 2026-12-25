@@ -11,7 +11,7 @@ description: 设计工业 IoT 和数字孪生系统，从零规划 C# 项目、�
 2. 画出资产归属、共享资源、数据流和控制流。标出每项事实谁能写、谁只读、失联后还能相信什么。
 3. 默认只设计 `Backend` 与 `Edge`。前端和 Unity 通过 REST 提交请求、读取快照与历史，通过 SignalR 接收实时变化，默认不轮询 API。Backend 负责 PostgreSQL 业务数据与 TimescaleDB 时序数据，Edge 通过 TCP 与 PLC 双向通信。分别画清命令下发、观测与回执上报、存储与查询、实时推送，按本次需求选取。
    新项目默认一个 `Backend` 对接多个 `Edge` 实例，每个实例绑定一台机器。两端目录并列，后端按业务组织为模块化单体，边缘共用发布包，启动时按实例配置组合 Machines、Protocols 和 Drivers。两端通过 MQTT 交换消息，先定 Topic、载荷与证据含义，按需共享代码。已有部署以项目事实为准。
-   设计模块或调整依赖时，按[十条核心架构原则](references/system-design/principles.md)核对相关决定。先确定持有状态的对象和唯一的规则实现，再画出调用入口与单向依赖。选一次具体变化，说明需要改哪里、哪里应保持不变以及如何验证。小问题只用相关原则。
+   设计目录或调整依赖时，先确定状态由谁维护、规则在哪里实现，再按下方「系统设计」划分模块。Backend 一级按业务或独立技术能力划分，模块内按需分职责；Edge 按机型、协议、驱动组合。用[十条核心架构原则](references/system-design/principles.md)检查单向依赖。选一次具体变化，说明改哪里、哪里不变、如何验证。小问题只答相关部分。
 4. 先交付一条能演示的正向链路：离线样本 → 一个属性 → 当前视图 → 验收断言。按需再做模拟命令。仅当已有明确指标或具体故障时，说明相应的 DFX 加固范围和验收条件。
 5. 涉及机械动作时，控制权、目标绑定、互斥、联锁与完成证据不明就暂停该动作设计，列明需要谁确认；其余只读部分可继续。不得自动重放未确认命令。软件停止不能替代安全系统。
 
@@ -21,7 +21,7 @@ description: 设计工业 IoT 和数字孪生系统，从零规划 C# 项目、�
 
 ## 只读与当前决定有关的资料
 
-- REST、SignalR、MQTT、TCP、数据库链路与两端目录 → [系统设计](references/system-design/boundaries.md)
+- 状态归属、模块目录、常量与工具类边界、两端通信和存储 → [系统设计](references/system-design/boundaries.md)
 - 资产、质量、时间与三维回放 → [孪生同步](references/digital-twin/synchronization.md)
 - 多机型、控制权与断网 → [云边边界](references/cloud-edge/ownership.md)
 - REST 受理、MQTT 方向、Contracts 取舍、状态机与事务 → [契约设计](references/data-and-contracts/evidence.md)

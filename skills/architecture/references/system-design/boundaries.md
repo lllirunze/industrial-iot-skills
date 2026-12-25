@@ -7,12 +7,12 @@ flowchart LR
     C[前端 / Unity] -->|REST 提交与查询| B[Backend]
     B -->|REST 受理结果 / 快照 / 历史| C
     B -->|SignalR 状态变化 / 命令进度| C
-    B -->|commands| Q[MQTT Broker]
-    Q -->|commands| E[Edge · 每机一实例]
+    B -->|b2e/v1/command/D01| Q[MQTT Broker]
+    Q -->|b2e/v1/command/D01| E[Edge · 每机一实例]
     E -->|TCP 请求帧| P[PLC]
     P -->|TCP 应答或主动上报| E
-    E -->|telemetry / receipts| Q
-    Q -->|telemetry / receipts| B
+    E -->|e2b · 遥测与回执| Q
+    Q -->|e2b · 遥测与回执| B
     B <-->|业务记录与时序查询| D[PostgreSQL + TimescaleDB]
 ```
 
@@ -55,6 +55,29 @@ tests/
 
 Backend 和 Edge 可以各自构建部署。机型目录随 Edge 一起发布，无需为每台机器复制项目。两端各自接入 MQTT Broker，按[消息契约](../data-and-contracts/evidence.md)协作，避免互相引用业务实现。首版可将主题表与 JSON 样本放在仓库的 `docs/mqtt/`，两端测试读取同一份样本。仅验证一个离线属性时，可以先在测试进程内组合样本适配器和业务对象。
 
+## 从状态归属推导模块目录
+
+以「看板显示位置，调度判断位置是否可用」为例。先分清不同事实，不用一个 `IsOnline` 或 `Status` 代替它们：
+
+| 事实 | 谁维护、依据是什么 | 断线后如何解释 |
+|---|---|---|
+| 连接是否可用 | Edge 的 Driver 根据当前会话维护 | 重连只恢复通信，不证明位置已更新 |
+| 最后可信位置 | Backend 的 Positions 根据带设备标识、单位、质量和采样时间的观测更新 | 保留最后可信值及时间，标出失联或过期，不用零覆盖 |
+| 位置是否满足本次调度 | Dispatch 读取快照，按任务要求判断质量与数据年龄 | 证据不足时不允许新启动，不反写位置质量 |
+
+**Backend 一级按业务或独立技术能力划分，二级按实际职责分组。** `Positions` 和 `Dispatch` 分别维护观测事实与业务决策；`Api`、`Messaging`、`Persistence` 负责对接外部系统，不拥有调度规则。简单模块可以平铺。调度需要协调多步操作、维护任务状态并独立测试资格规则时，可这样展开：
+
+```text
+Backend/Dispatch/
+  Services/DispatchService.cs          读取位置快照，调用规则，协调任务与保存
+  Models/DispatchTask.cs               维护任务状态和允许的转换
+  Rules/PositionEligibility.cs         判断快照是否满足任务要求
+```
+
+常量、枚举、策略随所属模块放置，有多组需要区分时再分目录。不要为每个模块复制一套空目录。两个模块都需要调度结论时，复用调度入口，不把判定搬进 `Common/Utils`。只有跨模块复用、与业务无关的纯计算才考虑放在本端根目录的 `Utils/`，不默认加 `Common/`。
+
+**Edge 按设备变化点组合，不照搬后端分层。** 机型内部需要区分命令、状态和规则时再分组。点表倍率归对应版本的 Protocol，不归机型常量或两端共享工具。若换点表但解码后仍是同一物理值，Backend 不应跟着改。
+
 ## 先画对象如何协作
 
 以显示设备位置为例，先确定谁能改变哪项事实，再决定文件名。
@@ -76,6 +99,7 @@ Backend 内部先按模块组织，出现独立发布或隔离需求时再拆分
 | 更换报文字节序，物理含义不变 | Edge/Protocols 中对应的解码器和样本测试 | 机型业务、调度判断 |
 | 更换底层 PLC 通信库 | Edge/Drivers 和启动注册 | 点表、机型规则与 MQTT 消息 |
 | 更换 MQTT 客户端库 | 对应端的 Messaging/Mqtt 和启动注册 | 机型、PLC 点表、消息语义 |
+| 只收紧调度允许的位置年龄 | Dispatch 的资格规则或任务参数及边界测试 | Positions 的可信值、看板快照、Edge 解码 |
 | 增加只读看板 | 复用已有快照与推送契约 | 位置质量规则和写入入口 |
 
 若改动超出预期，先定位新增的依赖或契约变化，再用[十条核心架构原则](principles.md)判断是否需要调整职责。
