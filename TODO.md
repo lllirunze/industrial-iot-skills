@@ -6,7 +6,7 @@
 - `[x]` 表示已有可查的设计结论。勾选时在该行或所在小节附上文档、示例或测试链接。
 - 完成项保留原位。涉及现场行为时，另行记录现场验证范围。
 
-## 1. Service 与业务对象（建议下次先讨论）
+## 1. Service 与业务对象
 
 以“收到位置观测后，重新评估待调度任务”为例，沿调用顺序回答下面的问题。
 
@@ -70,7 +70,8 @@
 - [x] 确定跨模块调用规范。通过公开接口提供能力，Service 协调步骤，按需用 Event 通知独立消费者。内部常量和枚举留在所属模块。见[架构示例](skills/architecture/references/system-design/principles.md)和[工程组织](skills/development/references/engineering/implementation.md)。
 - [x] 默认直接调用接口或由 Service 协调，事件和 Channel 按需引入，跨端沿用 MQTT。见[位置更新示例](skills/development/references/engineering/implementation.md)。
 - [x] 同一队列内所有消息按入队顺序逐条处理，积压时不跳过、不合并，保留时效与去重校验。见[异步消费示例](skills/development/references/engineering/implementation.md)。
-- [ ] 确定异步消费队列满时如何接收新消息，分别考虑实时观测与命令回执。
+- [x] 在外置 `appsettings.json` 中用 `Queue.Capacity` 统一设置每条消费队列的容量，修改后重启生效。见[容量配置示例](skills/development/references/engineering/implementation.md)。
+- [x] 实时观测和命令回执的消费队列满时，写入方异步等待空位，保持心跳和关键通信可用。见[队满处理示例](skills/development/references/engineering/implementation.md)。
 - [ ] 验证多个消费者同时读取状态时能拿到同一版本的完整快照。
 
 ## 5. 设备建模与实时状态

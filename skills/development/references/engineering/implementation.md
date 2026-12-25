@@ -275,7 +275,7 @@ Scraper/Constant/
 | 先保存位置，提交成功后再评估任务 | 由协调 Service 顺序调用两个接口，提交失败时不触发评估 |
 | 同一对象的状态改变，需要简单通知 | 有订阅需求时可用 C# `event`，明确何时取消订阅 |
 | 位置更新后，统计和看板需要各自独立响应 | 按需评估进程内事件分发组件，验证重复订阅不会重复处理 |
-| 实测发现消费速度跟不上，且允许异步处理 | 按需使用有界 `Channel<T>`，逐条顺序消费，明确队满策略。同一队列的多个读取者会分摊消息，不能保证每个模块都收到每条更新 |
+| 实测发现消费速度跟不上，且允许异步处理 | 按需使用有界 `Channel<T>`，逐条顺序消费，队满时异步等待空位。同一队列的多个读取者会分摊消息，不能保证每个模块都收到每条更新 |
 | Edge 把观测传到 Backend | 沿用 MQTT，Backend 内部按上述场景选择调用方式 |
 
 离线输入一条有效位置和一条重复观测，确认任务只评估一次。已有协调 Service 负责评估时，不额外订阅同一变化重复触发。
@@ -285,6 +285,37 @@ Scraper/Constant/
 每条有序队列只启动一个消费循环。使用 `Channel<T>` 时，可用 `await foreach` 读取 `reader.ReadAllAsync(stoppingToken)`，在循环内 `await` 当前消息处理完成再取下一条。禁止把每条消息交给独立后台任务并发处理。监测积压数量和最旧消息的等待时长。周期轮询跳过的是尚未发起的采集，已经入队的消息仍逐条处理。进程内队列无法保证重启后找回尚未处理的消息。
 
 **离线验证** 每 100 ms 依次放入观测 101、102、103，让 101 处理耗时 250 ms。检查 101 完成前没有启动 102，最终三条均按序处理。再放入迟到的 102，确认它经过校验且当前快照仍为 103。对回执队列重复投递同一条回执，确认两次均检查关联，业务只推进一次。
+
+### 接收队列满时等待空位
+
+实时观测和命令回执各自按序写入有界队列。使用队列的实例从外置 `appsettings.json` 读取统一容量，单位为每条队列可容纳的消息条数。10000 仅为示例，按项目的消息大小、积压量和可用内存选值。
+
+```json
+{
+  "Queue": {
+    "Capacity": 10000
+  }
+}
+```
+
+启动时将 `Queue` 节绑定到 `QueueConfig`，校验 `Capacity` 为正整数。各队列使用同一个配置值，分别创建一次。修改配置后重启实例。下例的 `queueConfig` 为已校验的配置，`message` 为当前消息，`stoppingToken` 来自宿主。
+
+```csharp
+var queue = Channel.CreateBounded<T>(new BoundedChannelOptions(queueConfig.Capacity)
+{
+    FullMode = BoundedChannelFullMode.Wait,
+    SingleReader = true
+});
+
+// 在该队列的业务写入循环内逐条等待。
+await queue.Writer.WriteAsync(message, stoppingToken);
+```
+
+写入成功后才标记已入队。不要忽略 `TryWrite` 返回的失败，也不要给每条消息另起任务排队。宿主取消或队列关闭时，未完成的写入不能算成功。记录积压与等待时长，持续积压时检查消费耗时和输入速率。
+
+等待放在能独立暂停的业务路径上。即使使用 `await`，共享收包循环也会等到写入完成才继续读下一帧。联调时确认慢观测不会拖住回执、心跳或授权停止。新控制命令的发送队列沿用[满载拒绝规则](../messaging/receipts.md)。
+
+**离线验证** 将 `Queue.Capacity` 设为 1，启动后向观测队列写入 A，先不读取。此时空的回执队列仍应能接收一条消息。发起 B 的写入，确认它尚未完成且心跳仍能处理。读出 A 后，B 的写入应完成，下一条读到 B。再模拟宿主在队满时取消，确认等待结束且未报告写入成功。
 
 ## 哪些工作需要独立 Worker
 
@@ -361,6 +392,7 @@ public static class StepRules
 
 | 源码文件 | 部署时读取的配置 |
 |---|---|
+| 使用队列的项目根目录下的 `Config/QueueConfig.cs` | 当前实例的 `appsettings.json` 中的 `Queue` 配置节 |
 | `Backend/Communication/Mqtt/Config/MqttConfig.cs` | Backend 实例的 `appsettings.json` 中的 MQTT 配置节 |
 | `Edge/Config/EdgeConfig.cs` | Edge 实例的 `appsettings.json` 中的身份和机型选择 |
 | `Edge/Communication/Mqtt/Config/MqttConfig.cs` | Edge 实例的 `appsettings.json` 中的 MQTT 配置节 |

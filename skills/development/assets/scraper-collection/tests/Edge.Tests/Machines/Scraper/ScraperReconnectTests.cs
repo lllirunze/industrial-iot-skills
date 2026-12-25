@@ -48,7 +48,7 @@ public sealed class ScraperReconnectTests
         Assert.Equal(3, attempts);
         Assert.True(elapsed.Elapsed >= TimeSpan.FromSeconds(2 * _config.ReconnectIntervalSeconds - 0.1));
         Assert.Contains(_log.Messages, msg => msg.StartsWith("等待恢复"));
-        Assert.Single(_log.Messages.Where(msg => msg.StartsWith("TCP 连接已恢复")));
+        Assert.Single(_log.Messages, msg => msg.StartsWith("TCP 连接已恢复"));
         Assert.False(machine.GetSnapshot().HasValidSpeed);
         Assert.Equal(0.8m, machine.GetSnapshot().ChainSpeedMps);
 
