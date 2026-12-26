@@ -5,6 +5,43 @@
 - 普通业务表先用设备查询验证实体映射、参数绑定和生成的 SQL。多步写入核对事务归属、受影响行数和失败回滚。
 - TimescaleDB 超表、时间桶聚合和批量写入按实际需求核对所选组件与数据库版本。在隔离库验证之前，不假定 ORM 自动支持扩展功能。表达复杂查询有困难时，先在现有数据访问层评估参数化 SQL，避免仅为一条查询增加第二套 ORM。
 
+## 新项目的表名与列名
+
+团队约定新项目的 PostgreSQL 表名和列名使用小写下划线（`snake_case`），C# 类型与属性保留 PascalCase。例如 `MachineTaskEntity` 映射到 `machine_task`，`DeviceId` 映射到 `device_id`。不要把 C# 的 `DeviceId` 直接作为未加引号的 SQL 列名，PostgreSQL 会将其折叠为 `deviceid`，不会自动补下划线。
+
+优先复用项目已验证的 SqlSugar 命名映射；没有统一映射时，可在实体类上用 `[SugarTable("machine_task")]`，在属性上用 `[SugarColumn(ColumnName = "device_id")]`。核对生成的 SQL 是否命中实际表和列。已有项目沿用现有数据库契约，不为统一命名迁移旧表。
+
+## 普通业务表默认用数据库自增主键
+
+新项目的 PostgreSQL 普通业务表默认用 `id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY`，C# 对应 `long Id`。由数据库分配主键，插入时不传 `id`，不要用 `MAX(id) + 1`。设备编号、任务编号等业务标识独立维护，按业务范围约束唯一性，不用自增主键替代跨端关联号。
+
+已有表沿用原主键。TimescaleDB 超表需按分区列设计主键和唯一约束，不直接套用单列 `id` 主键。离线验证时，在隔离库连续插入两条不同任务，检查数据库生成的主键互异，按任务编号能查回对应记录；不要求主键连续无缺口。
+
+## 普通业务表的公共字段
+
+新项目的普通业务表默认保留三个公共字段：`id`（自增主键）、`create_time`（记录创建时间）、`update_time`（记录修改时间）。`create_by`、`update_by`、`is_deleted`、`remark` 仅在有操作人追溯、逻辑删除或备注需求时添加，不统一铺到每张表。
+
+**抽象基类 `BaseEntity` 只声明这三个属性及其映射。** 普通实体直接继承，例如 `MachineEntity : BaseEntity`。仅部分表需要的属性放在具体实体中，不扩充基类，也不增加中间继承层。缺少任一公共字段或主键策略不同的表独立定义实体，不为继承而补列。
+
+```csharp
+/// <summary>普通业务表共用的主键和记录时间。</summary>
+public abstract class BaseEntity
+{
+    [SugarColumn(ColumnName = "id", IsPrimaryKey = true, IsIdentity = true)]
+    public long Id { get; set; }
+
+    [SugarColumn(ColumnName = "create_time")]
+    public DateTime CreateTime { get; set; }
+
+    [SugarColumn(ColumnName = "update_time")]
+    public DateTime UpdateTime { get; set; }
+}
+```
+
+**由 SqlSugar AOP 统一维护记录时间。** 在 Backend 的 SqlSugar 初始化处复用或注册 `DataExecuting` 处理逻辑，仅处理 `BaseEntity` 的时间属性。新增时用同一时刻填写 `CreateTime` 和 `UpdateTime`；更新时只刷新 `UpdateTime`，并从更新列中排除 `CreateTime`，不能只靠回调不赋值来保护原值。Service 不重复赋值，也不采信请求传入的记录时间。记录时间不能代替现场采样时间或报警发生时间。
+
+在隔离库新增设备台账，核对两列时间一致；稍后修改名称并回查，确认 `id` 和 `create_time` 不变，`update_time` 已刷新。按项目实际使用的写入方式分别检查生成的 SQL 和落库结果。不要假定批量写入、表达式更新或原生 SQL 都会触发同一回调；未覆盖的路径由 Repository 在对应写入语句中补齐规则。时序样本按采集契约设计，不套用普通业务表模板。
+
 ## 业务模块独立设置 Repository 层
 
 - **简单查询** 例如 `Backend/Device/Service/DeviceService.cs` 调用 `Backend/Device/Repository/DeviceRepository.cs` 的 `GetByIdAsync`。由仓储执行 SqlSugar 查询并返回已读取的结果。避免将查询构造器返回给 Service，也不重复封装一套通用 CRUD 框架。
@@ -32,6 +69,27 @@
 复用[装船机观测样本](../messaging/receipts.md)。Backend 校验 D03 的观测后，若要求当前与历史同时可见且同库，可在同一短事务追加历史并条件更新快照。时间可信时按 UTC 采样时间查询，按站点、设备、属性及左闭右开区间过滤，按时间排序，限制单次返回条数。先支持原始样本查询，有统计需求再按时间桶聚合，缺测不参与有效值平均。
 
 离线断言用序号 105 的 12.3 m 样本，当前查询与包含该时刻的历史查询均应返回 12.3 m。再补入同会话较早的 104 样本，历史可见两条，当前仍为 105。仅验证用例时使用存储替身，涉及实际 SQL 和超表时再用隔离测试库验证。
+
+## 分类补传与任务核对
+
+先完成全部正向业务链路，不提前搭建断网补传机制。后续实现时，断网缓存满则保留已有项、拒绝新增项，不覆盖旧数据，不阻塞 PLC 通信和安全处置。这只适用于断网缓存，不改变普通消费队列满时异步等待的约定。机械安全检查不推迟。
+
+Backend 与 Edge 失联时，先阻止受影响任务的新启动并保留占用。Edge 保持监测和授权停止路径。只有 PLC 通信正常、现场许可且联锁有效时，才允许 PLC 独立完成已开始的当前动作；保护触发或设备失联按现场安全规程处置。补传不得阻塞安全相关通信。
+
+**Edge 断网缓存默认只用进程内存**，不写本地文件，不引入 SQLite 或其他数据库。缓存归实例所有，不能随 MQTT 会话重建而清空。进程退出或断电后，尚未发出的缓存丢失；Backend 已提交记录不受影响。重启后重新采集，缺失的事件不能从当前快照反推。回执缺失时保留最后可证实的阶段和占用，不重发、不续作。
+
+| 数据 | 断网与重连处理 |
+|---|---|
+| 普通实时状态 | 恢复周期全量上报最新快照，保留采样时间和质量，不逐帧回放为实时状态。已入队消息仍按序校验。 |
+| 历史采样 | 按项目需求缓存、补传，仅写历史，不触发实时调度。 |
+| 报警发生与解除、任务结果、命令回执 | Edge 缓存并补传，保留原发生时间、设备和事件标识，按原任务、步骤和命令关联去重。发生和解除都要保留，不能只发最终状态。 |
+| 启动指令 | 不作为补传数据。重连、重启、队列恢复或收到迟到回执时均不得重发未确认指令。 |
+
+有任务控制时，Backend 保存中断事实，调度前和 Edge 写入前都检查原任务是否仍获准执行。旧队列项逐条核对，不因连接恢复而放行。恢复通信和采集不恢复原任务，也不生成替代单或草稿。
+
+- **待核对**：证据不足或矛盾，保留占用。心跳、回显或单步完成不能代替整单完成证据。
+- **已完成或失败**：核实整单目标达成才记已完成；确认中途终止且目标未达成才记失败。已核实的工作量只结算一次。两种结果都不能代替停稳和资源释放证据。
+- **还有剩余工作**：核实现场安全后，仅由获授权的中控人员按剩余量手动创建新任务，使用新任务号。启动前重新核验设备、控制权、模式、联锁、反馈新鲜度与占用。原任务不提供续作入口。
 
 ## 离线验证未完成任务和迟到回执
 
@@ -62,11 +120,11 @@
 外部计算放在事务前，保留任务与配置版本。以下为参数化 SQL 片段，前提是已核对反馈归属、允许迁移和完成证据。用 ORM 绑定参数，读实际影响行数。
 
 ```sql
-UPDATE JobStep
-SET State = @nextState, Revision = Revision + 1
-WHERE SiteId = @site AND WarehouseNo = @warehouse AND DeviceId = @device
-  AND TaskId = @task AND StepId = @step AND CommandId = @command
-  AND State = @expectedState AND Revision = @revision;
+UPDATE job_step
+SET state = @nextState, revision = revision + 1
+WHERE site_id = @site AND warehouse_no = @warehouse AND device_id = @device
+  AND task_id = @task AND step_id = @step AND command_id = @command
+  AND state = @expectedState AND revision = @revision;
 ```
 
 - **事务内**：只有一行命中才继续，零行重读区分重复与冲突，多行回滚告警。唯一事件与实际结算同事务写入；需要可靠通知时才加发件箱。不能在事务里等 PLC。

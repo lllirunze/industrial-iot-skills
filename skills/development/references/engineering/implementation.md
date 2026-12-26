@@ -77,15 +77,30 @@ MQTT 回调 → 解码消息，交给 PositionUpdateService
      ├─ DevicePosition.Observe 判断观测是否更新当前状态
      └─ PositionService 通过存储适配器保存变化，提交后返回只读快照
   2. 更新生效后，协调服务将快照映射为评估输入 → Dispatch.Interface.IDispatchEvaluation → DispatchService
-     ├─ DispatchTask 按本任务的质量和时效要求判断位置是否可用
+      ├─ DispatchTask 判断自身是否处于可调度阶段
+      ├─ DispatchService 结合任务要求和位置快照评估位置是否可用
      └─ DispatchService 协调保存评估结果
 ```
 
-同一位置可以满足一个任务的时效要求，却不满足另一个任务。把时效要求放在调度模块，避免 `DevicePosition` 写死所有任务共用的阈值。若已提取 `PositionEligibility`，由任务复用这条规则。Model 测试直接传入样本和判断时间，无需连接数据库或 MQTT。离线模拟快照提交失败时，验证协调服务不会把未提交的状态交给调度。
+**Model 判断自身状态，Service 负责向外的业务。** 同一位置可以满足一个任务的时效要求，却不满足另一个任务。任务维护自身要求，`DispatchService` 读取位置快照并结合任务要求判断，不让任务主动查位置，也不让 `DevicePosition` 写死所有任务共用的阈值。若已提取纯计算规则 `PositionEligibility`，由 Service 调用，不另设业务入口。
+
+离线验证：固定同一任务的状态，只改变位置快照的采样时间。任务自身的阶段判断应保持不变，Service 的评估结果应随快照是否过期而变化。模拟快照提交失败时，验证协调服务不会把未提交的状态交给调度。
 
 ### 命令阶段示例
 
 例如 Backend 的 `CommandProgress` 持有设备、命令、期望动作号和只读的当前阶段。调用者提交 `RecordLocalWrite()` 和 `ObserveAcceptance(...)` 等事实，由对象决定是否推进。若 Controller 和消息回调各自给 `Stage` 赋值，规则很容易分叉。测试直接给对象输入动作 17 的本机写入和回显 16，断言阶段仍为 `WrittenLocally`。
+
+### 让不同业务对象遵守同一套规则
+
+**默认用小型抽象基类。** 新建供继承的类型时默认声明为 `abstract`，不要求每个成员都抽象。只有所有子类必须提供、实现又不同的行为才声明为抽象成员。稳定的共同约束由基类统一执行，不为未来可能的差异预留 `virtual` 方法或 `protected` 字段。
+
+例如，只有取料任务需要计算取料范围，就把 `CalculateReclaimRange()` 留在 `ReclaimTask`，不要在 `BaseMachineTask` 中声明它，再让堆料任务空实现。修改基类前列出受影响的子类和调用方；修改后逐类回归共同行为与各自的正向业务结果。
+
+**自定义类默认只继承一层。** `ReclaimTask` 直接继承 `BaseMachineTask`。不要再从 `ReclaimTask` 派生不同取料策略的任务类；策略确需互换时，将计算交给独立组件。框架自身的继承层级不计入。
+
+**基类与子类按职责放在一起。** Backend 和 Edge 新增同模块、同职责的类型时，基类用 `Base` 前缀，不另建 `Base/` 目录。例如 `Task/Model/BaseMachineTask.cs` 与 `Task/Model/ReclaimTask.cs` 并列，每个类独立成文件。已有项目沿用明确的目录约定。
+
+这条原则不限于设备。以任务为例，`BaseMachineTask` 统一检查是否允许结束任务，子类只实现各自的业务判据。Service 通过基类的统一入口调用，不按任务类型重复分支。用相同入口测试两种子类：各自满足条件时能完成，共同前提不满足时都不能绕过检查。若只是共用计算方法，提取组件即可。
 
 Edge 通过组合复用驱动，通过多态替换机型行为。避免把所有机型能力塞进共同基类，迫使不支持的机型留空实现。REST 的 DTO 和 MQTT 消息可以只放数据，简单无状态判断仍可用纯函数。
 
@@ -130,7 +145,9 @@ Edge 通过组合复用驱动，通过多态替换机型行为。避免把所有
 | `PositionEntityMapper.cs` | PositionRepository | `ToEntity(snapshot)` 将快照映射为数据库实体 |
 | `PositionDtoMapper.cs` | REST 入口 | `ToResponse(snapshot)` 将只读快照转为对外响应 |
 
-普通字段优先使用已有映射库或内部二方件。新项目没有合适方案时，优先评估第三方 NuGet 包 [Riok.Mapperly](https://mapperly.riok.app/docs/getting-started/installation/)。在使用它的项目中声明映射方法，由源生成器在构建时生成实现。无需自行编写通用属性复制器。
+普通字段优先复用项目已有映射能力或内部二方件，不按字段数量决定是否手写。二方件能直接完成转换时就调用现成方法，不逐字段抄写，也不为满足目录约定新建只转发调用的 Mapper。仅为组件无法表达的业务差异补代码。
+
+新项目没有合适方案时，优先评估第三方 NuGet 包 [Riok.Mapperly](https://mapperly.riok.app/docs/getting-started/installation/)。在使用它的项目中声明映射方法，由源生成器在构建时生成实现。无需自行编写通用属性复制器。
 
 例如 `Mapper/PositionDtoMapper.cs` 使用项目已有的 `PositionSnapshot` 和 `PositionResponse`。假设两者都包含同名同义的设备编号、可空米数、质量和采样时间。
 

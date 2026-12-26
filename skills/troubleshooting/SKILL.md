@@ -14,7 +14,7 @@ description: 只读定位已发生的工业 IoT 与数字孪生故障，沿日�
 3. 按问题只读所需专题：
    - 时间错位、关联不清或证据矛盾：[时间线与证伪](references/methodology/timeline.md)
    - 已发送未动作、重连重复：[通信与反馈](references/communication/trace.md)
-   - 页面、数据库、库存或占用不一致：[数据与状态](references/data-and-state/reconcile.md)
+   - 页面、数据库、库存或占用不一致，或失联后意外续作：[数据与状态](references/data-and-state/reconcile.md)。安全优先，区分当前动作收尾、原任务终态与机械停稳；中断任务不续作，核实安全后由中控人员手动新建剩余任务。
    - 延迟、积压、资源耗尽或缺日志：[运行时调查](references/runtime/backlog.md)
 4. 按证据与影响排序假设，给出支持、反证、下一项最小只读检查、停止和恢复条件。**分期加固**：先交代当前风险、未知项与核对责任；根因确认后再列修复、回归和长期观测改进。按需选填[故障记录、取证清单与复盘](assets/templates/incident.md)，默认在回答中交接。
 

@@ -12,6 +12,8 @@
 
 遵循 Microsoft .NET 常用约定：类型、方法、属性、事件及公开成员用 PascalCase，参数和局部变量用 camelCase，接口如 `IReceiptStore`，返回可等待结果的异步操作如 `LoadAsync`。已有重写、接口实现按原签名。私有字段采用 `_camelCase`、按业务分文件等可作为团队选择。
 
+**专门供继承的基类统一用 `Base` 前缀**，不论抽象还是具体基类。这是团队约定，适用于两端所有模块。例如 `public abstract class BaseMachineTask`，子类声明为 `public class ReclaimTask : BaseMachineTask`。不用 `MachineTaskBase` 后缀，接口仍用 `IMachine`。检查新增基类与文件同名；已有项目遵循明确约定，不为统一前缀批量改名。
+
 ### Java 与 C# 命名对照
 
 | 用途 | Java 示例 | C# 示例 |
@@ -237,6 +239,8 @@ public sealed class ScraperReading
     public decimal? SpeedMps { get; set; }
 }
 ```
+
+**Model 更新也优先直接赋值。** 只有需要校验状态转换、同步更新关联字段等明确约束时，才用业务方法。例如 `machine.DeviceName = name` 直接改名；任务完成必须核对完成证据并同时记录完成时间时，用 `task.MarkCompleted(evidence)`，不让调用方分两次赋值。验证证据不足时状态和完成时间都不变，证据有效时两者一起更新。
 
 只有明确的约束才收窄写权限。计算属性只提供 `get`，必须由类内部维护的值可用 `private set`，只允许初始化时赋值可用 `init`。已有只读快照继续遵守其契约。例如用下面的记录类型保存一次采样值。
 
