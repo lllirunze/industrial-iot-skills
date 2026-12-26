@@ -1,25 +1,25 @@
-# 如何增加一条开发规范
+# How to add a development convention
 
-提供「场景、推荐写法、反例、例外、如何验证」。例如：**位置缺测时用可空值，不默认填零，因为零可能代表原点；用缺测与真实零两个样本验证。**
+Provide "scenario, recommended practice, counterexample, exceptions, and how to verify it." For example: **Use a nullable value when a position measurement is missing, rather than defaulting to zero, because zero may represent the origin; verify with a missing sample and a true-zero sample.**
 
-职责和协议语义归 architecture，写法和模板归 development，断言和放行标准归 quality，故障证据归 troubleshooting。只改主要归属处，涉及机械边界再检查四个入口是否一致。规则区分行业标准、团队偏好和现场事实，不带入真实凭据、地址、内部路径或未授权代码。
+Responsibilities and protocol semantics belong to architecture; implementation patterns and templates to development; assertions and release criteria to quality; and failure evidence to troubleshooting. Make changes only in the primary owner's area; when mechanical boundaries are involved, also check the four entry points for consistency. Rules distinguish industry standards, team preferences, and site facts, and must not include real credentials, addresses, internal paths, or unauthorized code.
 
-新增资源从本包入口用相对链接索引。修改路由时补一个应触发和一个不应触发的例子，运行 README 中的两条验证命令，说明兼容性和未验证范围。不要为小改动增加必装依赖或自动安装步骤。
+Index new resources with relative links from the package entry point. When changing routing, add one example that should trigger a skill and one that should not, run the validation commands in the README, and state compatibility and unverified scope. Do not add mandatory dependencies or automatic installation steps for small changes.
 
-## 维护者发布
+## Maintainer releases
 
-稳定版由同一个已合入 `master` 的提交产生：`package.json` 的 `x.y.z`、npm 的 `industrial-iot-skills@x.y.z` 和 GitHub 标签 `vx.y.z` 一一对应。稳定版不含预发布后缀；`master` 的后续提交仍是开发预览，不会自动影响已发布版本。
+Each stable release comes from a single commit merged into `master`: the `x.y.z` in `package.json`, `industrial-iot-skills@x.y.z` on npm, and the GitHub release tag `vx.y.z` correspond one-to-one. Stable releases do not include a prerelease suffix; later commits on `master` remain development previews and do not automatically affect published versions.
 
-### 首次准备
+### Initial setup
 
-- 在 GitHub 仓库设置中添加 Actions secret `NPM_TOKEN`。它需要有发布 `industrial-iot-skills` 包的权限，不要提交到仓库。发布工作流用 `NPM_TOKEN` 发布，并用 GitHub OIDC 生成 npm provenance。
-- 确认 npm 上的包名与发布账号可用；仓库采用根目录 [MIT 许可证](LICENSE)，许可证变更由维护者明确决定，发布脚本不会自动修改。
-- 发布工作流会运行 CI、核对元数据、执行 `npm publish --access public --provenance`，再按同一份变更说明创建 GitHub Release。不要手工另发一个不同提交的包。
+- Add an Actions secret named `NPM_TOKEN` to the GitHub repository settings. It must have permission to publish the `industrial-iot-skills` package and must not be committed to the repository. The release workflow publishes with `NPM_TOKEN` and uses GitHub OIDC to generate npm provenance.
+- Confirm that the package name and publishing account are available on npm; the repository uses the [MIT License](LICENSE) at its root. License changes are explicitly decided by the maintainers; the release script does not modify the license automatically.
+- The release workflow runs CI, verifies metadata, executes `npm publish --access public --provenance`, and then creates a GitHub Release from the same release notes. Do not manually publish a separate package from a different commit.
 
-### 发布新版本
+### Publish a new version
 
-1. 确定新版本号，同步修改 [package.json](package.json) 的 `version` 和 [CHANGELOG.md](CHANGELOG.md) 顶部的版本标题，写成 `## x.y.z · YYYY-MM-DD`，不得保留“未发布”。新版本说明放在文件最上方；README 中写死的稳定版示例也改为本次版本。
-2. 在仓库根目录完成验证：
+1. Decide the new version number; update `version` in [package.json](package.json) and the version heading at the top of [CHANGELOG.md](CHANGELOG.md) together, writing it as `## x.y.z · YYYY-MM-DD`; "Unreleased" must not remain. Place the new version's notes at the top of the file; also change the hard-coded stable release examples in the README to this version.
+2. Run validation from the repository root:
 
    ```powershell
    dotnet test ./tests/Skills.Tests
@@ -28,15 +28,15 @@
    node scripts/check-release.cjs vx.y.z
    ```
 
-3. 提交并推送 `master`，确认 CI 通过。标签必须指向已验证的提交，然后创建并推送带注释的标签：
+3. Commit and push `master`, and confirm that CI passes. The release tag must point to the verified commit; then create and push an annotated release tag:
 
    ```powershell
    git tag -a vx.y.z -m "vx.y.z"
    git push origin vx.y.z
    ```
 
-4. 在 GitHub Actions 的 `Release` 工作流中确认 CI、npm 发布和 GitHub Release 三步都成功。再用 `npm view industrial-iot-skills@x.y.z version dist.integrity` 核对版本与摘要，并在 GitHub Releases 查看同一标签。
+4. In the GitHub Actions `Release` workflow, confirm that all three steps—CI, npm publication, and GitHub Release—have succeeded. Then use `npm view industrial-iot-skills@x.y.z version dist.integrity` to verify the version and digest, and check the same release tag in GitHub Releases.
 
-不要修改或重用已发布的版本号和标签。发现缺陷时发布新的补丁版本；如果 npm 已成功而 GitHub Release 创建失败，按该标签的变更说明补建 Release，不要重复发布 npm。维护者显式改版本、打标签；当前不自动升级版本号，也不给使用者静默更新。
+Do not modify or reuse a published version number or release tag. When a defect is found, publish a new patch version; if npm publication succeeded but GitHub Release creation failed, create the missing Release from the release notes for that release tag, and do not republish to npm. Maintainers change versions and create release tags explicitly; version numbers are not currently bumped automatically, and users are not given silent updates.
 
-使用者安装固定版本后用 npm 的 `@latest --update` 主动更新。更新器只处理安装记录中的技能并校验原文件哈希；本地有改动时拒绝覆盖，需要先备份并手动迁移。本地 `Copy-Skills.ps1` 是独立离线入口，不写安装记录。
+After users install a fixed version, they update explicitly with npm's `@latest --update`. The updater handles only skills in the installation record and verifies the original file hashes; it refuses to overwrite local modifications, which require a backup and manual migration first. The local `Copy-Skills.ps1` is a separate offline entry point and does not write an installation record.

@@ -1,67 +1,67 @@
-# Industrial IoT Skills · 中文版
+# Industrial IoT Skills
 
 [![CI](https://github.com/lllirunze/industrial-iot-skills/actions/workflows/ci.yml/badge.svg?branch=master)](https://github.com/lllirunze/industrial-iot-skills/actions/workflows/ci.yml)
 
-给从零建设或接手 C# 工业数字孪生项目的开发者。四个 Skill 各自独立，用项目事实回答问题，不内置现场点表。**先跑通一个可观察的结果，再按风险加固。**
+English-language skill packages for developers building a C# industrial digital twin project from scratch or taking one over. The four skills are independent and answer questions using project facts; no site point table is built in. **Get one observable result working first, then harden it according to risk.**
 
-## 从一句需求开始
+## Start with one requirement
 
-| 你现在想做什么 | 入口 | 可以直接问 |
+| What you want to do now | Entry point | What you can ask |
 |---|---|---|
-| 决定怎么建 | [architecture](skills/architecture/SKILL.md) | 一仓两车，先做只读位置监视。给我最小 C# 目录、职责图和第一条验收用例，先别写代码。 |
-| 把规则写成代码 | [development](skills/development/SKILL.md) | 只用离线样本，把大端 `00 7B` 按每计数 0.1 米解成 12.3 米，`FFFF` 表示缺测。写 C# 和测试，不接 PLC。 |
-| 证明变更可靠 | [quality](skills/quality/SKILL.md) | 只审查订阅器，重连会不会重复注册？给出代码证据和模拟用例，不改文件。 |
-| 定位已经发生的问题 | [troubleshooting](skills/troubleshooting/SKILL.md) | D1 等待动作 17，但日志只有回显 16。最后能确认到哪？下一步先看什么？ |
+| Decide how to build it | [architecture](skills/architecture/SKILL.md) | One warehouse, two vehicles: start with read-only position monitoring. Give me the minimal C# directory structure, responsibility diagram, and first acceptance case; don't write code yet. |
+| Turn rules into code | [development](skills/development/SKILL.md) | Using only offline samples, decode big-endian `00 7B` at 0.1 meters per count as 12.3 meters, with `FFFF` indicating a missing measurement. Write C# and tests, without connecting to a PLC. |
+| Prove that a change is reliable | [quality](skills/quality/SKILL.md) | Review only the subscriber: could reconnection cause it to register twice? Provide code evidence and simulated cases, and do not change files. |
+| Diagnose a problem that has already occurred | [troubleshooting](skills/troubleshooting/SKILL.md) | D1 is waiting for action 17, but the log only shows echo 16. What is the last confirmed point, and what should we check first? |
 
-开发范围默认只有 `Backend` 和 `Edge`。前端与 Unity 通过 REST API 提交请求、读取快照和历史，通过 [SignalR](skills/development/references/messaging/signalr.md) 接收设备状态与命令进度，无需定时查询。Backend 维护 PostgreSQL 业务数据，实时状态默认只在内存，观测历史按需求保存到 TimescaleDB；通过 MQTT 双向收发消息。Edge 通过 TCP 与 PLC 双向通信。
+Development scope defaults to `Backend` and `Edge` only. The frontend and Unity submit requests and read snapshots and history through the REST API, and receive device status and command progress through [SignalR](skills/development/references/messaging/signalr.md), so no periodic polling is required. Backend maintains PostgreSQL business data, keeps real-time state only in memory by default, and saves observation history to TimescaleDB as needed; it sends and receives MQTT messages bidirectionally. Edge communicates bidirectionally with a PLC over TCP.
 
-新项目默认由一个 `Backend` 对接多个 `Edge` 实例，每个实例绑定一台机器。各实例共用发布包，启动时按配置选择机型业务、PLC 点表协议和通信驱动。两端通过 MQTT 发布与订阅，先约定[消息契约](skills/architecture/references/data-and-contracts/evidence.md)，按需提取共享类型。参见[十条核心架构原则](skills/architecture/references/system-design/principles.md)、[项目结构与对象职责](skills/architecture/references/system-design/boundaries.md)和[机型装配](skills/development/references/device-integration/drivers.md)。
+New projects default to one `Backend` connecting to multiple `Edge` instances, each bound to one machine. The instances share a release package and, at startup, select the machine-type business logic, PLC point table protocol, and communication driver from configuration. Both ends publish and subscribe over MQTT; first agree on the [message contract](skills/architecture/references/data-and-contracts/evidence.md), then extract shared types as needed. See [ten core architecture principles](skills/architecture/references/system-design/principles.md), [project structure and object responsibilities](skills/architecture/references/system-design/boundaries.md), and [machine-type assembly](skills/development/references/device-integration/drivers.md).
 
-新项目推荐先做「一条模拟观测 → 当前状态 → 查询显示 → 测试」，再加模拟动作。旧项目先固定输入输出，按需求提取一个规则，不顺手全库格式化。重试、补传、性能调优等留到有实际需求时；真实控制不能省略授权、目标校验、互斥和反馈证据。
+For a new project, the recommended order is to first get "a simulated observation → current state → query display → tests" working, then add simulated actions. For an existing project, first pin down the inputs and outputs, extract one rule as needed, and do not format the whole codebase along the way. Leave retries, retransmission, performance tuning, and similar work until there is an actual need; real control must not omit authorization, target validation, mutual exclusion, and feedback evidence.
 
-从 Java 转 C# 可先读 [C# 写法](skills/development/references/languages/csharp/conventions.md)、[工程组织](skills/development/references/engineering/implementation.md) 和 [格式与命名示例](skills/development/assets/editorconfig/.editorconfig.example)。示例不会自动覆盖项目的编译或编辑器配置。
+Java developers moving to C# can first read [C# conventions](skills/development/references/languages/csharp/conventions.md), [project organization](skills/development/references/engineering/implementation.md), and [formatting and naming examples](skills/development/assets/editorconfig/.editorconfig.example). The examples do not automatically override the project's build or editor configuration.
 
-## 在另一个项目中使用
+## Using the skills in another project
 
-稳定版以 npm 包版本和 GitHub 的 `v*` 标签发布；`master` 是开发预览，不作为稳定版入口。需要复现同一版本时使用完整版本号，`@latest` 只用于主动更新。
+Stable releases are published using npm package versions and GitHub `v*` release tags; `master` is a development preview and is not a stable release entry point. Use the full version number when you need to reproduce the same version; use `@latest` only for intentional updates.
 
-### 安装稳定版
+### Install a stable release
 
-需要带 npx 的 Node.js 18+。在**目标项目根目录**运行，默认把四个完整包安装到 DSH 的 `.dsh/skills/`。下面以 `0.1.0` 为例，安装其他版本时替换版本号。
+Requires Node.js 18+ with npx. Run it from the **target project root**; by default it installs all four complete skill packages into DSH's `.dsh/skills/`. The example below uses `0.1.0`; replace the version number to install another version.
 
 ```sh
 npx --yes industrial-iot-skills@0.1.0
 ```
 
-使用 Codex 时改用下面这条，写入项目的 `.agents/skills/`。这里以只装架构和开发为例，去掉末尾两个名称可安装全部。
+When using Codex, use the following command instead; it writes to the project's `.agents/skills/`. This example installs only architecture and development; remove the two names at the end to install all four.
 
 ```sh
 npx --yes industrial-iot-skills@0.1.0 --agents architecture development
 ```
 
-两条命令按宿主选一条。末尾加 `--dry-run` 只预览目标路径，npx 仍会下载并执行对应版本的代码。仅对可信版本运行。
+Choose one of the two commands according to your host. Appending `--dry-run` at the end only previews target paths; npx still downloads and executes the code for that version. Run it only for trusted versions.
 
-不经过 npm 也可以直接使用同一版本的 GitHub 标签，例如 `npx --yes "github:lllirunze/industrial-iot-skills#v0.1.0"`。包版本、GitHub 标签和 npm 发布由维护者按[版本发布流程](CONTRIBUTING.md#维护者发布)同步。
+Without npm, you can also use the GitHub release tag for the same version directly, for example `npx --yes "github:lllirunze/industrial-iot-skills#v0.1.0"`. The package version, GitHub release tag, and npm publication are synchronized by maintainers following the [release procedure](CONTRIBUTING.md#maintainer-releases).
 
-### 更新已安装的稳定版
+### Update an installed stable release
 
-在目标项目根目录主动运行新版本，不提供静默自动更新：
+From the target project root, run the new version explicitly; there is no silent automatic update:
 
 ```sh
 npx --yes industrial-iot-skills@latest --update
 ```
 
-安装到 `.agents` 时加 `--agents`：
+When installed under `.agents`, add `--agents`:
 
 ```sh
 npx --yes industrial-iot-skills@latest --agents --update
 ```
 
-`--update` 按目标宿主的安装记录整批更新已安装的技能，不新增技能。它先校验现有文件是否仍与安装时一致；有任何本地修改、缺失或额外文件就整批停止，不覆盖。更新只处理原安装记录中的技能；要新增技能，更新后用同版本的安装命令写出技能名。回退到较早版本时把 `@latest` 换成目标版本号即可，同样受上述校验保护。安装记录位于 `.dsh/.industrial-iot-skills.json` 或 `.agents/.industrial-iot-skills.json`，与技能扫描目录分开。
+`--update` updates all installed skills in one batch according to the target host's installation record and does not add skills. It first verifies that existing files still match their state at installation time; if there are any local modifications, missing files, or extra files, the entire batch stops without overwriting anything. Updates handle only the skills in the original installation record; to add a skill, run the install command for the same version after updating and name the skill explicitly. To roll back to an earlier version, replace `@latest` with the target version number; the same validation protection applies. The installation record is at `.dsh/.industrial-iot-skills.json` or `.agents/.industrial-iot-skills.json`, separate from the skill scanning directories.
 
-### 从本地副本离线安装
+### Install offline from a local copy
 
-PowerShell 7，在本仓库根目录运行，替换为已存在的目标项目根目录（Git 项目选含 `.git` 的目录）：
+Requires PowerShell 7. Run from this repository root, replacing the path with an existing target project root (for a Git project, choose the directory containing `.git`):
 
 ```powershell
 $project = 'D:\Code\MyTwin'
@@ -69,31 +69,31 @@ $project = 'D:\Code\MyTwin'
 ./scripts/Copy-Skills.ps1 -Project $project
 ```
 
-只选开发技能时，用 `./scripts/Copy-Skills.ps1 -Project $project -Name development` **替代**最后一行。脚本只复制完整包到目标的 `.dsh/skills/`，不联网、不改全局设置。它是离线新增入口，不写安装记录，因此不能使用 `--update`；更新时先备份再手动移出旧包并重新复制。
+To select only the development skill, use `./scripts/Copy-Skills.ps1 -Project $project -Name development` **instead of** the last line. The script copies only complete packages into the target's `.dsh/skills/`, does not access the network, and does not change global settings. It is an offline add-only entry point and does not write an installation record, so `--update` cannot be used; to update, first back up, then manually move out the old package and copy it again.
 
-### 冲突与手动迁移
+### Conflicts and manual migration
 
-普通安装与 `--update` 都会预检 `.dsh/skills/` 和 `.agents/skills/`。已有同名目录或同名 Markdown 时普通安装整批停止，不会覆盖本地修改。不同文件名但同名元数据、用户级和自定义技能需另核对。普通安装不是事务性的，磁盘错误后先核对已复制内容。
+Both regular installation and `--update` preflight `.dsh/skills/` and `.agents/skills/`. If a same-name directory or Markdown file already exists, regular installation stops the entire batch and does not overwrite local modifications. Metadata with the same name under different filenames, user-level skills, and custom skills require separate checks. Regular installation is not transactional; after a disk error, first verify what was copied.
 
-`--update` 遇到本地改动时会报告具体文件并保持原安装；请备份修改，移出该宿主安装记录中的全部技能目录和安装记录后，再用指定版本重新安装。预览版或 `Copy-Skills.ps1` 安装的目录没有安装记录，首次迁移也要先手动备份并移出旧技能。升级前先看[变更记录](CHANGELOG.md)或 GitHub Release；不要把备份留在技能扫描目录中。
+If `--update` encounters local modifications, it reports the specific files and leaves the existing installation in place. Back up the local modifications, move out all skill directories listed in that host's installation record together with the installation record itself, then reinstall using the specified version. Directories installed from an unversioned preview or with `Copy-Skills.ps1` have no installation record, so the first migration also requires manually backing up and moving out the old skills first. Before upgrading, read the [changelog](CHANGELOG.md) or the GitHub Release; do not leave backups in the skill scanning directories.
 
-在目标项目启动会话，核对可用技能名，再问「使用 development，仅解释缺测和零值如何区分，不改文件」。预期能说明可空值、质量和测试样本。DSH Desktop 0.3.0-rc.5 已在本仓库通过项目级 `.dsh/skills` 目录联接发现并加载四个入口；该本地联接不入库。新克隆仓库只有源码，按上述步骤复制使用。其他宿主和远程 CLI 未验证。升级前记录来源、版本与提交，不要把备份留在技能扫描目录中。
+Start a session in the target project, verify the available skill names, then ask, "Using development, explain only how to distinguish a missing measurement from zero, and do not change files." It should explain nullable values, quality, and test samples. DSH Desktop 0.3.0-rc.5 has been verified in this repository to discover and load all four entry points through a project-level `.dsh/skills` directory junction; that local junction is not checked in. A fresh clone of the repository contains only source code; copy it for use using the steps above. Other hosts and remote CLIs have not been verified. Before upgrading, record the source, version, and commit; do not leave backups in the skill scanning directories.
 
-## 离线验证
+## Offline validation
 
-安装技能无需 .NET。运行仓库测试时，测试项目跟随当前 SDK 的主版本，例如 SDK 10 对应 `net10.0`。CI 分别验证 .NET 8 和 10，其他版本可在本地试跑。复制测试需要 PowerShell 7。首次还原需要 NuGet 包源或本地缓存。无需现场连接。
+Installing the skills does not require .NET. When running the repository tests, the test project follows the current .NET SDK's major version; for example, .NET SDK 10 corresponds to `net10.0`. CI validates .NET 8 and 10 separately; other versions can be tried locally. The copy tests require PowerShell 7. The first restore needs a NuGet package source or local cache. No on-site connection is required.
 
 ```powershell
 dotnet test ./tests/Skills.Tests
 ./tests/Copy-Skills.Tests.ps1
 ```
 
-若修改安装、更新或发布入口，另用 Node.js 运行 `node --test tests/install.test.cjs tests/release.test.cjs`，覆盖安装、更新拒绝本地修改、发布版本校验及跨目录冲突。
+If you modify the installation, update, or release entry points, also run `node --test tests/install.test.cjs tests/release.test.cjs` with Node.js; this covers installation, rejection of local modifications during updates, release version validation, and cross-directory conflicts.
 
-测试内容：[独立包检查](tests/Skills.Tests/SkillPackageTests.cs)、[C42 命令阶段示例](examples/Backend/CommandProgress.cs)、[阶段断言](tests/Skills.Tests/CommandProgressTests.cs)、临时项目复制与冲突保护、安装更新与发布元数据校验。另见 [路由与人工验收](tests/routing.md)。示例不是控制程序，不能证明真实设备只动作一次。
+Test coverage: [independent package checks](tests/Skills.Tests/SkillPackageTests.cs), [C42 command-stage examples](examples/Backend/CommandProgress.cs), [stage assertions](tests/Skills.Tests/CommandProgressTests.cs), temporary-project copying and conflict protection, and installation, update, and release metadata validation. See also [routing and manual acceptance](tests/routing.md). The examples are not control programs and cannot prove that a real device acts only once.
 
-## 许可证
+## License
 
-本项目采用 [MIT 许可证](LICENSE)。
+This project uses the [MIT License](LICENSE).
 
-[变更记录](CHANGELOG.md) · [如何补充规范](CONTRIBUTING.md) · [版本发布](CONTRIBUTING.md#维护者发布)
+[Changelog](CHANGELOG.md) · [How to add a convention](CONTRIBUTING.md) · [Release](CONTRIBUTING.md#maintainer-releases)

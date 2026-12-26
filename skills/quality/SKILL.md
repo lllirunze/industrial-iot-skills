@@ -1,23 +1,23 @@
 ---
 name: quality
-description: 审查工业数字孪生与 IoT 架构和代码，制定重构基线、MQTT 重连回归与机械联调验收计划。默认不修改工程，不代替现场故障定位或功能实现。
+description: Review industrial digital twin and IoT architecture and code, and define refactoring baselines, MQTT reconnection regression, and mechanical commissioning acceptance plans. Does not modify the project by default and does not replace on-site fault localization or feature implementation.
 ---
 
-# 质量评审与验收
+# Quality Review and Acceptance
 
-当问题是“会不会重复执行、怎样证明改动可靠、如何回退”时使用。若问“昨天为何重复执行”，先按事件取证；仅要求审查就不实施重构；评审中发现的问题只报告，不顺手改代码。明确要求修改时，把基线和复现用例交给实施者，改后用相同条件复验。
+Use when the question is "could it execute twice, how do we prove the change is reliable, and how do we roll back?" If the question is "why did it execute twice yesterday", start with event evidence. If only a review is requested, do not carry out refactoring; report issues found during review and do not fix code in passing. When a change is explicitly requested, hand the baseline and reproduction cases to the implementer, then re-verify under the same conditions after the change.
 
-1. 先读项目约束、相邻实现、变更及测试，核对协议版本、报文样本、环境和授权。写清谁在什么条件下应得到什么结果。默认不向用户提问：缺少点位、单位或反馈语义时按保守假设继续评审并标为待确认；只有涉及是否接触真实设备/生产环境、授权或停止条件等安全判断时才问。
-2. **正向优先**：先证明一条最小正常流程可观察、可完成，再列失效路径及禁止副作用。**分期加固**：本期覆盖变更直接涉及的拒绝、隔离、互斥与未确认风险；扩展压力、长稳和其他机型按风险排期。未满足安全条件不得因分期而放行。
-3. 只选与问题相关的专题，不要全部预读：
-   - 看设计、代码或升级影响：[评审判据](references/review/checks.md)
-   - 对照遗留行为或规划回退：[渐进重构](references/refactoring/baseline.md)
-   - 设计断言或模拟重连：[回归与故障注入](references/testing/matrix.md)
-   - 准备隔离环境或现场交接：[联调与停止条件](references/commissioning/acceptance.md)
-4. 默认离线，仅在已获准且核实隔离的环境验证。回答先给结论（可放行、阻断或证据不足），默认轻量：按影响排序列位置、证据、后果、建议和回归用例。区分已验证、未验证、需现场确认；无发现也报覆盖缺口。仅当用户要求留档或问题较多、需要矩阵说明时，才使用[评审报告、用例矩阵与验收记录](assets/templates/report.md)模板，不自动建档。
+1. First read the project constraints, adjacent implementations, changes, and tests, and verify the protocol version, message samples, environment, and authorization. State clearly who should get what result under what conditions. By default do not ask the user questions: when points, units, or feedback semantics are missing, continue the review under conservative assumptions and mark them as to be confirmed; ask only when the judgment concerns safety, such as whether to touch real equipment or production environments, authorization, or stop conditions.
+2. **Positive path first**: first prove that one minimal normal flow is observable and can complete, then list failure paths and forbidden side effects. **Staged hardening**: this phase covers the rejection, isolation, mutual exclusion, and unconfirmed risks directly introduced by the change; extended stress, long-run stability, and other machine types are scheduled by risk. Failure to meet safety conditions must not be waived because of phasing.
+3. Select only the topics relevant to the question; do not pre-read everything:
+   - To review design, code, or upgrade impact: [Review criteria](references/review/checks.md)
+   - To compare legacy behavior or plan rollback: [Incremental refactoring](references/refactoring/baseline.md)
+   - To design assertions or simulate reconnection: [Regression and fault injection](references/testing/matrix.md)
+   - To prepare an isolated environment or on-site handover: [Commissioning and stop conditions](references/commissioning/acceptance.md)
+4. Offline by default; verify only in an environment that has been approved and confirmed isolated. Start the answer with the conclusion (ready to release, blocked, or insufficient evidence); default to lightweight: order by impact and give location, evidence, consequence, recommendation, and regression cases. Distinguish verified, unverified, and requiring on-site confirmation; report coverage gaps even when there are no findings. Use the [review report, case matrix, and acceptance record](assets/templates/report.md) template only when the user requests a record or when there are many issues needing a matrix explanation; do not create records automatically.
 
-**机械安全边界**：不连接生产库、生产消息代理或真实 PLC，不绕过联锁，不试发、重发或复位。身份、控制权、现场反馈不明或出现意外发送立即停止测试、保留记录并交现场负责人。普通软件停止不能替代安全急停；模拟通过不等于实机通过。
+**Mechanical safety boundary**: Do not connect to production databases, production message brokers, or real PLCs; do not bypass interlocks; do not test-send, retransmit, or reset. If identity, control ownership, or field feedback is unclear, or an unexpected send occurs, stop testing immediately, preserve the records, and hand over to the on-site lead. A normal software stop cannot replace a safety emergency stop; simulated success does not equal real-machine success.
 
-**失联放行条件**：人员与机械安全优先。Backend 与 Edge 失联时，只有现场许可且 PLC 能安全独立完成的当前动作可收尾。按[回归矩阵](references/testing/matrix.md)验证不派下一步、不续作、不自动建单，剩余工作仅由中控人员核实安全后手动新建。缺少安全证据不放行。
+**Disconnection release conditions**: Personnel and mechanical safety take priority. When the Backend and Edge lose connection, only the current action that the site permits and the PLC can safely complete on its own may finish. Verify, per the [regression matrix](references/testing/matrix.md), that no next step is dispatched, no interrupted work resumes, and no order is created automatically; any remaining work is created manually by control-room personnel only after verifying safety. Do not release without safety evidence.
 
-**虚构验收例**：站点 A 的 S1、D1 同仓，D2 异仓。T37/C42 后台入队，D1 本机写入完成，等待动作号 17，只有回显 16。应保持未确认，不能认定 PLC 接受或机械完成。模拟重复投递和重连，检查 D1 没有重复启动、没有误发 D2、没有提前释放占用让 S1 启动。用驱动调用和占用历史证明，不能只看页面。
+**Fictitious acceptance example**: At site A, S1 and D1 share a warehouse, while D2 is in a different warehouse. T37/C42 is queued by the backend; D1 completes its local write and waits for action number 17, but only echo 16 appears. It must remain unconfirmed; do not conclude that the PLC accepted or that the mechanical action completed. Simulate duplicate delivery and reconnection: check that D1 does not start twice, does not mistakenly send D2, and does not release occupancy early to let S1 start. Prove this with driver calls and occupancy history, not just the UI.

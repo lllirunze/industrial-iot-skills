@@ -1,31 +1,31 @@
-# 故障记录与复盘（未知留空，不推测补值）
+# Incident Record and Retrospective (leave unknowns blank; do not guess values)
 
-## 事件与安全
+## Incident and Safety
 
-- 现象 / 影响 / 时间窗及时区：____
-- 站点 / 仓 / 设备 / 实例与版本 / 运行模式：____
-- 任务 / 步骤 / 命令 / 消息 / 会话与动作号：____
-- 现场安全确认人 / 调查授权与范围 / 禁止事项 / 停止条件：____
+- Symptoms / impact / time window and time zone: ____
+- Site / warehouse / device / instance and version / operating mode: ____
+- Task / step / command / message / session and action number: ____
+- On-site safety confirmer / investigation authorization and scope / prohibited actions / stop conditions: ____
 
-## 只读取证清单
+## Read-Only Evidence Checklist
 
-- [ ] 正常基线与协议版本：____　现场观察及来源：____
-- [ ] 后台、代理、边缘、PLC 可用记录与覆盖窗口：____
-- [ ] 事务、占用、缓存与展示版本：____　队列、资源与采集缺口：____
-- [ ] 脱敏副本位置 / 时钟偏差 / 缺页与截断：____
+- [ ] Normal baseline and protocol version: ____   On-site observation and source: ____
+- [ ] Available Backend, broker, Edge, and PLC records and coverage window: ____
+- [ ] Transaction, occupancy, cache, and display versions: ____   Queue, resource, and collection gaps: ____
+- [ ] Sanitized copy location / clock offset / missing pages and truncation: ____
 
-| 源时间 / 接收时间 | 来源与定位 | 关联号 / 会话 | 边界与事实 | 证据等级与限制 |
+| Source time / receive time | Source and location | Correlation ID / session | Boundary and fact | Evidence level and limitations |
 |---|---|---|---|---|
 | ____ | ____ | ____ | ____ | ____ |
 
-最后确认：____　第一处未确认：____　其他缺口或矛盾：____
+Last confirmed: ____   First unconfirmed: ____   Other gaps or contradictions: ____
 
-| 优先级与候选原因 | 支持证据 | 反证或证伪条件 | 下一项最小检查与负责人 |
+| Priority and candidate cause | Supporting evidence | Counter-evidence or falsification condition | Next minimal check and owner |
 |---|---|---|---|
 | ____ | ____ | ____ | ____ |
 
-## 复盘与交接
+## Retrospective and Handover
 
-- 已确认原因与依据 / 未知项 / 复现条件：____
-- 当前风险 / 暂停范围 / 恢复条件与批准人 / 核对结果：____
-- 修复任务与禁止副作用 / 回归方法 / 后续加固、责任人与期限：____
+- Confirmed cause and basis / unknowns / reproduction conditions: ____
+- Current risk / scope of pause / recovery conditions and approver / reconciliation result: ____
+- Fix task and forbidden side effects / regression method / follow-up hardening, owner, and deadline: ____

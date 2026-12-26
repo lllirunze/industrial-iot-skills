@@ -1,30 +1,30 @@
-# 从一条命令开始补日志
+# Start adding logging from one command
 
-先用模拟命令检查两端实际输出，在第一个无法关联的位置补字段。复用宿主日志框架，协议对象不依赖日志实现。谁看见事实谁记录：API 记录受理，用例记录判据，事务所有者记录提交，发布器区分入队与发布，消费端记录收到与拒绝，驱动记录写入和完整帧，回执处理器记录匹配与状态迁移。
+First use a simulated command to check the actual output on both ends, and add fields at the first point where correlation fails. Reuse the host logging framework; protocol objects must not depend on the logging implementation. Whoever observes a fact records it: the API records acceptance, the use case records criteria, the transaction owner records commit, the publisher distinguishes enqueue from publish, the consumer records receipt and rejection, the driver records writes and complete frames, and the receipt handler records matching and state transitions.
 
-## 局部处理与统一异常处理
+## Local handling and centralized exception handling
 
-能恢复、回滚或清理时才在局部捕获异常。需要继续上抛时在 `catch` 内用 `throw;` 保留原始堆栈，禁止空 `catch`。由最终处理该异常的入口记录一次完整错误日志，核对宿主和组件是否已经记录。各层仍可记录不同的业务事实。
+Catch exceptions locally only when you can recover, roll back, or clean up. When rethrowing, use `throw;` inside `catch` to preserve the original stack; empty `catch` blocks are prohibited. Let the entry point that ultimately handles the exception log one complete error entry, and check whether the host and components have already logged it. Individual layers may still log different business facts.
 
-| 场景 | 谁处理 |
+| Scenario | Who handles it |
 |---|---|
-| REST 请求未处理异常 | Backend 全局异常处理器记录异常和关联标识，向调用方返回脱敏错误。预期业务拒绝走 Result。 |
-| 事务失败 | 事务所有者负责回滚或释放未提交事务，保留原始异常向上传递。避免在数据访问层、Service 和全局处理器重复打印堆栈。 |
-| MQTT 或 TCP 断线 | 对应连接服务统一处理同一会话的断线和恢复。收发任务报告故障，避免各自启动重连。若无法处理，交给所属任务边界。 |
-| 后台任务未处理异常 | Worker 负责隔离当前工作项或按宿主策略退出。若继续上抛给宿主记录，Worker 不重复打印。宿主请求的正常取消按退出流程处理。 |
+| Unhandled exception in a REST request | The Backend global exception handler logs the exception and correlation ID and returns a sanitized error to the caller. Expected business rejections go through Result. |
+| Transaction failure | The transaction owner rolls back or disposes the uncommitted transaction, preserving the original exception for propagation. Avoid printing the stack repeatedly at the data access layer, Service, and global handler. |
+| MQTT or TCP disconnection | The corresponding connection service handles disconnection and recovery for the same session uniformly. Send and receive tasks report faults; avoid each starting its own reconnection. If it cannot be handled, pass it to the owning task boundary. |
+| Unhandled exception in a background task | The Worker isolates the current work item or exits according to the host policy. If it continues to propagate to the host for logging, the Worker does not print it again. Normal cancellation requested by the host follows the shutdown flow. |
 
-**离线验证** 用替身在 REST 请求的事务内抛出连接异常，断言回滚、原始抛出位置可追溯、完整错误记录只有一条，响应不含连接串或堆栈。再模拟后台连接断开，检查无需 HTTP 请求即可处理并定位到对应实例。
+**Offline verification**: using a double, throw a connection exception inside a REST request's transaction, then assert that it rolled back, that the original throw site is traceable, that exactly one complete error entry was logged, and that the response contains no connection string or stack trace. Then simulate a background connection drop and check that it is handled and localized to the corresponding instance without an HTTP request.
 
-## 可恢复断线时持续等待
+## Keep waiting across recoverable disconnections
 
-适用于启动时暂时连不上、运行中掉线或远端服务短暂不可用。宿主和 Worker 保持运行。撤销受影响能力的就绪状态，依赖它的任务异步等待，其他工作照常进行。例如 MQTT 断开时，PLC 连接正常的本地采集继续。
+Applies when startup cannot connect temporarily, a connection drops at runtime, or a remote service is briefly unavailable. The host and Workers stay running. Clear the readiness of affected capabilities; tasks that depend on them wait asynchronously while other work continues as usual. For example, when MQTT is disconnected, local collection continues while the PLC connection is normal.
 
-1. 每个连接只有一个恢复流程。优先复用组件的自动恢复机制，避免再套一层并行重连。MQTT 客户端和主动建连的 TCP 端为单次尝试设置超时。每次失败结束后异步等待固定的 `ReconnectIntervalSeconds` 秒再试，间隔不随次数增加。优先配置组件的固定间隔模式，若由连接服务调度则关闭组件自动重试。监听端保持监听，等待对方重新连接。等待次数和时长不作为放弃恢复的条件。
-2. 首次断线立即记录 WARN。等待期间按独立的日志周期持续输出 INFO，包含累计等待时长、最近原因和实际尝试次数（适用时）。即使监听端一直没有来连，也要有等待日志。重复失败不逐轮打印同一异常堆栈。
-3. 校验连接身份、会话和所需订阅后，记录一次恢复日志，结束本轮等待并唤醒相关任务。重新获取新鲜观测。未确认的控制命令保持原证据和占用，不因重连自动重发。
-4. 连接尝试、延时和就绪等待都响应宿主取消。正常关闭时取消等待、停止重连、释放资源。台账冲突等需要人工纠正的错误明确告警并隔离相关功能，避免拿错误配置反复连接。其他未处理异常按上表处理。
+1. There is only one recovery flow per connection. Prefer the component's built-in automatic recovery; avoid wrapping a second parallel reconnection layer around it. Set a per-attempt timeout for the MQTT client and for actively connecting TCP endpoints. After each failure, wait asynchronously for a fixed `ReconnectIntervalSeconds` seconds before retrying; the interval does not grow with the number of attempts. Prefer the component's fixed-interval mode; if the connection service schedules retries, disable the component's automatic retry. A listener keeps listening and waits for the peer to reconnect. The number and duration of waits are never grounds for giving up recovery.
+2. Log WARN immediately on the first disconnection. While waiting, keep emitting INFO at an independent logging interval, including cumulative wait duration, the latest reason, and the actual number of attempts (when applicable). Even if a listener has never received a connection, waiting logs must still be produced. Do not print the same exception stack on every repeated failure round.
+3. After validating connection identity, session, and required subscriptions, log recovery once, end the current wait round, and wake the related tasks. Obtain fresh observations again. Unconfirmed control commands keep their original evidence and occupancy and are not automatically resent because of reconnection.
+4. Connection attempts, delays, and readiness waits all honor host cancellation. On normal shutdown, cancel waits, stop reconnecting, and release resources. Errors that require manual correction, such as registry conflicts, must raise an explicit warning and isolate the related functionality, to avoid repeatedly connecting with a wrong configuration. Handle other unhandled exceptions as in the table above.
 
-在实例的 `appsettings.json` 中按模块分别设置。下例为配置片段，数值仅用于演示。
+Set these per module in the instance's `appsettings.json`. The following is a configuration fragment; the values are for demonstration only.
 
 ```json
 {
@@ -39,43 +39,43 @@
 }
 ```
 
-由 `MqttConfig` 和 `TcpConfig` 分别绑定，启动时校验所用间隔为正整数且在计时器支持范围内，修改后重启生效。TCP 监听端只使用等待日志间隔。日志计时独立于连接尝试，次数按实际已发起的尝试统计。
+`MqttConfig` and `TcpConfig` bind these respectively. At startup, validate that the intervals in use are positive integers and within the range supported by the timer; changes take effect after restart. A TCP listener uses only the waiting-log interval. Log timing is independent of connection attempts, and the attempt count reflects attempts actually initiated.
 
-下例模拟 MQTT 首次立即重连，前六次各耗时 6 秒后失败，每次再等 5 秒。使用单调时钟计算等待时长，日志字段遵循下文的文本格式。
-
-```text
-[2026-12-25 10:00:00.000] [WARN ] [Mqtt   ] [MqttConnectionService] 连接中断，开始等待恢复
-[2026-12-25 10:00:30.000] [INFO ] [Mqtt   ] [MqttConnectionService] 等待恢复，已等待 30 秒，已尝试 3 次，最近原因：连接超时
-[2026-12-25 10:01:00.000] [INFO ] [Mqtt   ] [MqttConnectionService] 等待恢复，已等待 60 秒，已尝试 6 次，最近原因：连接超时
-[2026-12-25 10:01:12.000] [INFO ] [Mqtt   ] [MqttConnectionService] 连接和订阅已恢复，累计等待 72 秒
-```
-
-**离线验证** 用模拟连接器与可控时钟跨过两个日志周期，确认 MQTT 在第 0、11、22、33、44、55、66 秒发起连接，第 30 和 60 秒各有一条等待日志，独立采集继续。将 TCP 间隔单独调大并重启，确认 MQTT 间隔不变。模拟连接恢复，确认等待日志停止、订阅无重复。另测等待中关闭宿主，确认不再产生尝试或错误日志。
-
-## 日志辅助代码放在哪里
-
-业务入口优先注入 `ILogger<T>`，已有项目沿用现有框架。宿主配置能满足需求时不新增工具。确有可复用的注册、格式、上下文或脱敏逻辑时，Backend 或 Edge 在需要的一端直接使用 `Utils/LogUtils.cs`，与其他工具文件并列。只有出现多个职责独立且需要分组的类时才拆目录。
-
-例如，启动时由宿主调用注册扩展，统一补充实例名；调度用例自己记录拒绝原因。不要用 `LogUtils.Info(string)` 包装所有日志，也不要让工具类查询任务、判断执行结果或保存业务审计。离线捕获一次调度拒绝，检查实例名、任务号和原因码可分别检索，敏感字段未输出。
-
-## 结构化记录，文本只对齐前三列
-
-Backend 和 Edge 用同一套文本格式。业务代码传递原始结构化字段，宿主通过日志组件的输出模板排版。方括号和补齐空格只用于显示。
+The following example simulates MQTT reconnecting immediately for the first time, then failing after 6 seconds on each of the first six attempts and waiting 5 seconds after each. Use a monotonic clock to calculate wait durations; log fields follow the text format below.
 
 ```text
-[2026-12-25 10:30:20.123] [INFO ] [Task   ] [TaskService] [TaskId=T37] 任务已创建
-[2026-12-25 10:30:21.045] [ERROR] [Tcp    ] [TcpConnectionService] [DeviceId=D023] 连接失败
-[2026-12-25 10:30:22.006] [WARN ] [Machine] [ScraperStateService] [DeviceId=D1] 位置缺测
-[2026-12-25 10:30:23.000] [DEBUG] [System ] [Program] 配置校验完成
+[2026-12-25 10:00:00.000] [WARN ] [Mqtt   ] [MqttConnectionService] Connection interrupted, starting to wait for recovery
+[2026-12-25 10:00:30.000] [INFO ] [Mqtt   ] [MqttConnectionService] Waiting for recovery: 30 seconds elapsed, 3 attempts made, latest reason: connection timeout
+[2026-12-25 10:01:00.000] [INFO ] [Mqtt   ] [MqttConnectionService] Waiting for recovery: 60 seconds elapsed, 6 attempts made, latest reason: connection timeout
+[2026-12-25 10:01:12.000] [INFO ] [Mqtt   ] [MqttConnectionService] Connection and subscriptions restored; total wait 72 seconds
 ```
 
-- 只对齐时间、等级和模块。UTC 时间格式为 `[yyyy-MM-dd HH:mm:ss.fff]`。等级标签 `TRACE`、`DEBUG`、`INFO`、`WARN`、`ERROR`、`CRIT` 宽度为 5。模块按两端约定的最长标签定宽，示例为 7。短值在右方括号前补空格。
-- 模块后显示来源类的短名称，优先从 `ILogger<T>` 的类别提取。类名、设备名、编号均按原长输出，不补齐、不截断。各段以一个空格分隔，正文紧随最后一段。日常日志省略方法名和行号，异常由最终处理者保留堆栈。
-- 按事件选择关联字段。无关或缺失的编号整段省略，不输出空括号或占位值。离线检查普通任务行只有 `TaskId`，即使宿主有请求跟踪上下文也不附加 `TraceId`。没有业务编号时，类名后直接写正文。
+**Offline verification**: use a simulated connector and a controllable clock to cross two logging periods, and confirm that MQTT initiates connections at seconds 0, 11, 22, 33, 44, 55, and 66, with one waiting log at each of seconds 30 and 60 and independent collection continuing. Increase the TCP interval separately and restart, confirming that the MQTT interval is unchanged. Simulate connection recovery and confirm that waiting logs stop and subscriptions are not duplicated. Also test closing the host during a wait and confirm that no further attempts or error logs occur.
 
-## 按模块分目录，按文件大小滚动
+## Where to put logging helper code
 
-Backend 和 Edge 各实例使用独立的工作目录。宿主按日志类别映射到固定的模块目录，业务代码继续用 `ILogger<T>`。同一模块的不同等级写入同一目录，等级保留为结构化字段。路径示例采用 UTC。
+Business entry points prefer injecting `ILogger<T>`; existing projects keep their existing framework. If host configuration can meet the need, do not add a utility. When there is genuinely reusable registration, formatting, context, or redaction logic, Backend or Edge uses `Utils/LogUtils.cs` directly at the end that needs it, alongside the other utility files. Split into directories only when several classes with independent responsibilities need grouping.
+
+For example, at startup the host calls a registration extension that adds the instance name uniformly; the scheduling use case records its own rejection reason. Do not wrap all logging in `LogUtils.Info(string)`, and do not let utility classes query tasks, judge execution results, or store business audit data. Capture one scheduling rejection offline and check that the instance name, task number, and reason code are separately searchable and that sensitive fields are not output.
+
+## Log structured records; align only the first three columns in text
+
+Backend and Edge use the same text format. Business code passes original structured fields, and the host formats them with the logging component's output template. Square brackets and padding spaces are for display only.
+
+```text
+[2026-12-25 10:30:20.123] [INFO ] [Task   ] [TaskService] [TaskId=T37] Task created
+[2026-12-25 10:30:21.045] [ERROR] [Tcp    ] [TcpConnectionService] [DeviceId=D023] Connection failed
+[2026-12-25 10:30:22.006] [WARN ] [Machine] [ScraperStateService] [DeviceId=D1] Position measurement missing
+[2026-12-25 10:30:23.000] [DEBUG] [System ] [Program] Configuration validation completed
+```
+
+- Align only the timestamp, level, and module. The UTC time format is `[yyyy-MM-dd HH:mm:ss.fff]`. Level labels `TRACE`, `DEBUG`, `INFO`, `WARN`, `ERROR`, and `CRIT` are 5 characters wide. Modules are fixed-width according to the longest label agreed by both ends, 7 in the examples. Pad short values with spaces before the closing right bracket.
+- A short source class name follows the module, preferably extracted from the `ILogger<T>` category. Class names, device names, and identifiers are output at their original length without padding or truncation. Segments are separated by one space, and the message follows the last segment. Omit method names and line numbers in routine logs; the final exception handler preserves the stack.
+- Choose correlation fields per event. Omit unrelated or missing identifiers entirely; do not output empty brackets or placeholder values. Offline, check that an ordinary task line has only `TaskId`, with no `TraceId` attached even if the host has request-tracking context. With no business identifier, write the message directly after the class name.
+
+## Group by module directories; roll by file size
+
+Each Backend and Edge instance uses its own working directory. The host maps log categories to fixed module directories, while business code keeps using `ILogger<T>`. Different levels within the same module are written to the same directory, with the level kept as a structured field. The path examples use UTC.
 
 ```text
 logs/
@@ -86,29 +86,29 @@ logs/
   Machine/Machine_20261224153110.log
 ```
 
-- 文件名以新文件创建时的 `yyyyMMddHHmmss` 结尾，扩展名为 `.log`。同秒滚动或重启遇到重名时，在时间前加递增序号，不能覆盖已有内容。禁止直接把 Topic、设备输入或异常文本拼成目录。
-- 在 `appsettings.json` 配置正数阈值，例如 `Logging:MaxFileSizeMiB`，重启后生效。每个模块独立计量，达到阈值后后续写入切到新文件并重新取时间。时间戳只在创建文件时确定，避免每秒换文件。组件按完整记录或批次写入时可能略超阈值，验收时记录实际最大值。
-- 优先复用宿主或二方件的分类过滤和文件滚动功能。若需评估第三方组件，可参考 [ZLogger 的滚动文件支持](https://github.com/Cysharp/ZLogger#rollingfile)。其路径选择器要求末尾是序号，默认不能直接满足时间在最后的约定。选型时验证实际文件名，必要时只适配命名环节。不要在业务代码或 LogUtils 中自行管理文件句柄和并发轮转。
-- 普通日志由现场人员手动归档或清理已关闭的文件。关闭日志组件中按时间、文件数量或总大小自动删除、循环覆盖的策略，核对默认值和外部清理任务。单文件滚动不会限制总占用，磁盘余量不足时告警并提示人工处理。审计记录独立管理。
+- File names end with `yyyyMMddHHmmss` captured when the new file is created and have the `.log` extension. When rolling within the same second or on restart encountering a duplicate name, prepend an incrementing sequence number before the timestamp; never overwrite existing content. Never construct directory names directly from topics, device input, or exception text.
+- Configure a positive threshold in `appsettings.json`, for example `Logging:MaxFileSizeMiB`; it takes effect after restart. Each module is measured independently; after reaching the threshold, subsequent writes switch to a new file with a new timestamp. The timestamp is fixed only at file creation, avoiding a new file every second. When a component writes in whole records or batches, it may slightly exceed the threshold; record the actual maximum during acceptance.
+- Prefer the host's or a second-party component's category filtering and file-rolling features. If you need to evaluate a third-party component, see [ZLogger's rolling file support](https://github.com/Cysharp/ZLogger#rollingfile). Its path selector expects a sequence number at the end, so by default it cannot directly satisfy the convention that the time comes last. Verify the actual file names when selecting, and adapt only the naming step if necessary. Do not manage file handles and concurrent rotation yourself in business code or LogUtils.
+- Site staff manually archive or delete closed ordinary log files. Disable log-component policies that automatically delete files or rotate over them based on time, file count, or total size, and verify default values and external cleanup jobs. Per-file rolling does not limit total space usage; warn when disk space runs low and prompt manual action. Audit records are managed separately.
 
-**离线验证** 在临时目录调低测试阈值，固定时间并连续写入编号不同的 TCP 日志，触发至少两次同秒滚动。穿插一条 MQTT 日志，确认其目录独立。推进时钟但未达阈值时应继续写当前文件。再触发滚动并同秒重启，检查时间后缀、无覆盖、刷新后编号不缺失且无重复。预放标记为历史日期的日志，模拟超过组件默认保留数量的滚动次数，确认重启后最早文件仍在且内容未变。
+**Offline verification**: in a temporary directory, lower the test threshold, fix the time, and write TCP logs with distinct numbers consecutively, triggering at least two same-second rolls. Interleave one MQTT log and confirm its directory is separate. Advance the clock without reaching the threshold; writing should continue to the current file. Then trigger rolling and restart within the same second; after flushing, check the time suffixes, that nothing was overwritten, and that sequence numbers have neither gaps nor duplicates. Pre-place logs marked with historical dates, simulate more rolls than the component's default retention count, and confirm that the earliest file is still present and unchanged after restart.
 
-## 保留可查询的事实
+## Retain queryable facts
 
-由事件本身决定要记录的字段。任务按 `TaskId` 查，设备观测按 `DeviceId` 查，连接问题按需带 `SessionId`。追查特定消息或重试时再带 `MessageId` 或 `Attempt`。只有专门追踪调用链时才输出 `TraceId`。跨队列显式传递相关标识，每条消息单独建立作用域，避免把上一条命令号带入无关遥测。
+The event itself determines which fields to log. Query tasks by `TaskId`, device observations by `DeviceId`, and connection issues by `SessionId` as needed. Add `MessageId` or `Attempt` when tracing a specific message or retry. Output `TraceId` only when specifically tracing a call chain. Pass correlation identifiers explicitly across queues and create a separate scope for each message, to avoid carrying the previous command number into unrelated telemetry.
 
-以模拟命令 C42 为例，按站点、实例和时间范围选取两端日志，精确匹配 `[CommandId=C42]`，按 UTC 时间核对各阶段。记录事件和原因，省略凭据、连接串和原始载荷。日志按模块滚动并由现场手动清理，审计记录独立管理。
+Taking simulated command C42 as an example, select logs from both ends by site, instance, and time range, match `[CommandId=C42]` exactly, and check stages by UTC time. Record events and reasons; omit credentials, connection strings, and raw payloads. Logs roll by module and are cleaned up manually on site; audit records are managed separately.
 
 ```text
-[2026-12-25 10:31:00.100] [INFO ] [Command] [CommandService] [TaskId=T37] [CommandId=C42] Backend 已入队
-[2026-12-25 10:31:00.230] [INFO ] [Mqtt   ] [MqttSubscribeService] [CommandId=C42] [DeviceId=D1] Edge 收到命令
-[2026-12-25 10:31:00.350] [INFO ] [Tcp    ] [TcpSendService] [CommandId=C42] [DeviceId=D1] 本机写入完成
-[2026-12-25 10:31:02.350] [WARN ] [Machine] [ScraperCommandService] [CommandId=C42] 等待动作 17，仅见回显 16
+[2026-12-25 10:31:00.100] [INFO ] [Command] [CommandService] [TaskId=T37] [CommandId=C42] Backend enqueued
+[2026-12-25 10:31:00.230] [INFO ] [Mqtt   ] [MqttSubscribeService] [CommandId=C42] [DeviceId=D1] Edge received command
+[2026-12-25 10:31:00.350] [INFO ] [Tcp    ] [TcpSendService] [CommandId=C42] [DeviceId=D1] Local write completed
+[2026-12-25 10:31:02.350] [WARN ] [Machine] [ScraperCommandService] [CommandId=C42] Waiting for action 17, only echo 16 observed
 ```
 
-此处 C42 标识正在等待的命令，回显 16 的归属未知。最后确认阶段仍为 `WrittenLocally`，PLC 接受与机械完成均未确认。
+Here C42 identifies the command being awaited; the ownership of echo 16 is unknown. The last confirmed stage is still `WrittenLocally`, and neither PLC acceptance nor mechanical completion is confirmed.
 
-以下为 `ILogger` 调用片段，位于等待窗口结束、确认未匹配的分支；`observed` 为可空观测值，不代表该回显属于当前命令。
+The following is an `ILogger` call fragment, in the branch where the waiting window has ended and no confirmation matched; `observed` is a nullable observation value and does not imply that the echo belongs to the current command.
 
 ```csharp
 logger.LogWarning(
@@ -117,10 +117,10 @@ logger.LogWarning(
     "Echo.Wait", "Unconfirmed", commandId, sessionId, expected, observed, "NoMatchingEcho");
 ```
 
-状态变更附前后状态、原因码、配置版本；反馈另记来源与接收时间、质量、帧号，耗时用本进程单调时钟。确认输出端真的保留结构化属性与作用域。反例：一行“发送成功”看不出成功的是入队还是写入。
+State changes include the before and after states, reason code, and configuration version; feedback additionally records the source and receive time, quality, and frame number, and durations use the process's monotonic clock. Confirm that the output sink actually retains structured properties and scopes. Counterexample: a line saying “sent successfully” does not show whether the enqueue or the write succeeded.
 
-## 按风险加固
+## Harden according to risk
 
-- 关键命令、拒绝、超时和提交结局不抽样；审计另行持久化。心跳、重复坏帧按设备和原因记首例、计数与恢复。不要在每层重复打印相同异常。
-- 临时抓帧先校验授权、设备、通道和截止时间，再转换 HEX；设字节、滚动和总量限制，到期自动关闭。注明截断和原长，排除令牌、私钥与带密码的连接串。
-- 本地按实例落盘，集中采集异步且有界。模拟两台设备同时反馈和中心断线，检查上下文不串、关键记录可查、采集不阻塞。按需监测队列深度、最旧消息年龄、待确认数、丢弃数与磁盘余量。
+- Key commands, rejections, timeouts, and commit outcomes are not sampled; audit data is persisted separately. For heartbeats and repeated bad frames, record the first occurrence, count, and recovery by device and reason. Do not print the same exception repeatedly at every layer.
+- Before temporarily capturing frames, validate authorization, device, channel, and deadline, then convert to HEX; set byte, rolling, and total limits, and close automatically on expiry. Note truncation and original length, and exclude tokens, private keys, and connection strings containing passwords.
+- Persist locally per instance; centralized collection is asynchronous and bounded. Simulate two devices reporting at the same time and a central disconnection, and check that contexts do not mix, key records remain queryable, and collection does not block. As needed, monitor queue depth, age of the oldest message, pending confirmations, dropped count, and disk space.

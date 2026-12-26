@@ -1,14 +1,14 @@
-# 变更记录
+# Changelog
 
 ## 0.1.0 · 2026-12-26
 
-- architecture：按现场用途选择最小架构，提供孪生和动作证据卡。
-- development：正向优先的 C# 开发、格式配置示例、协议与数据接入指南。
-- quality：提供行为基线、回归矩阵、联调验收与停止条件。
-- troubleshooting：按同一命令重建时间线，区分事实、推测与未知。
-- 新项目框架默认：安全优先；失联按数据类型补传，中断任务不续作；实时状态只存内存，观测历史默认不保存；SqlSugar Code First 建表；REST 路径、HTTP 方法、分页与响应统一；按需认证、默认启用接口文档与存活检查；编码复用、继承与命名约定。
-- 小工具与脚本独立放在仓库根目录 `tool/`：按功能子目录分类、以简单脚本为主，不参与主 C# 项目的解决方案、构建、测试和部署；只提交可共享工具，生成结果统一写入被 `.gitignore` 忽略的 `tool/output/`。新项目部署方式按现场决定。
-- 发布：npm 版本、GitHub 标签与发布说明一一对应；安装时记录版本和文件哈希，`--update` 更新已安装技能，遇到本地修改时整批拒绝覆盖。
-- 许可证：采用 MIT，供他人使用、修改和分发。
+- architecture: Select the minimal architecture for on-site needs and provide digital twin and action evidence cards.
+- development: Positive-path-first C# development, formatting configuration examples, and protocol and data integration guides.
+- quality: Provide behavior baselines, regression matrices, commissioning acceptance, and stop conditions.
+- troubleshooting: Reconstruct a timeline from the same command, distinguishing facts, inferences, and the unknown.
+- New project framework defaults: safety first; retransmit by data type after loss of connectivity, and do not resume interrupted tasks; keep real-time state in memory only and do not save observation history by default; use SqlSugar Code First for table creation; standardize REST paths, HTTP methods, pagination, and responses; enable authentication as needed and enable API documentation and health checks by default; code reuse, inheritance, and naming conventions.
+- Small tools and scripts are kept separately under `tool/` at the repository root: organize them into subdirectories by function, primarily use simple scripts, and exclude them from the main C# project's solution, build, tests, and deployment; commit only shareable tools, and write all generated results to `tool/output/`, which is ignored by `.gitignore`. Deployment for new projects is decided on site.
+- Releases: npm versions, GitHub release tags, and release notes correspond one-to-one; installation records the version and file hashes, `--update` updates installed skills, and the whole batch is rejected rather than overwritten when local modifications are found.
+- License: MIT, allowing others to use, modify, and distribute it.
 
-首次引入四个短名。安装前核对同名技能。首次通过 npm 和 GitHub Releases 对外发布，未对已有业务项目做迁移。
+This release introduces the four short names for the first time. Check for skills with the same names before installation. This is the first public release through npm and GitHub Releases; no existing business project has been migrated.

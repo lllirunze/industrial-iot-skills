@@ -1,22 +1,22 @@
-# 功能交付自检
+# Feature Delivery Self-Check
 
-按阶段填写，未验证写原因，不适用写依据。初期只做正向闭环和相关硬约束，后续项不是每次开发的前置条件。
+Fill this in by stage. For anything not verified, state why; for anything not applicable, state the basis. Initially, cover only the positive-path closed loop and relevant hard constraints; later items are not prerequisites for every development task.
 
-## 本次实现
+## This Implementation
 
-- [ ] 用户目标与范围：___；依据、版本与相邻实现：___；不改动：___。
-- [ ] 涉及模块协作时，规则由 ___ 维护，其他模块通过 ___ 调用。新增依赖无环，原有行为 ___ 已用 ___ 验证。
-- [ ] 正常样本 ___ → 期望 ___ → 实际 ___；修复缺陷时保留回归用例，记录修复前后结果并复跑正常流程。
-- [ ] 最小改动；独立业务类各用一个文件，测试按业务链路组织，命名体现阶段与单位，关键注释说明原因，旧契约兼容。
-- [ ] 已核实隔离目标和停止条件：___；实际验证命令与结果：___；未验证项：___。
+- [ ] User goal and scope: ___; basis, version, and adjacent implementation: ___; out of scope: ___.
+- [ ] When module collaboration is involved, the rule is maintained by ___ and other modules call it through ___. New dependencies are acyclic; existing behavior ___ has been verified with ___.
+- [ ] Normal sample ___ → expected ___ → actual ___; when fixing a defect, retain the regression test, record results before and after the fix, and re-run the normal flow.
+- [ ] Minimal change; each independent business class has its own file; tests are organized by business path; names reflect the stage and unit; key comments explain why; existing contracts remain compatible.
+- [ ] Verified isolation target and stop conditions: ___; actual verification commands and results: ___; unverified items: ___.
 
-## 涉及机械或数据时立即核对
+## Check Immediately When Machinery or Data Is Involved
 
-- [ ] 身份、站点、绑定、控制权、反馈、占用均有依据；不确定时阻止启动，保留授权停止与故障处置。
-- [ ] 记录最后确认环节 ___；未确认时无重复动作、误发、提前释放或重复结算。坏帧记日志跳过，无效值不冒充零。
-- [ ] 变更配置或数据库时列生效范围、冲突与恢复路径：___；无凭据泄漏。
+- [ ] Identity, site, binding, control ownership, feedback, and occupancy all have a basis; when uncertain, block startup and preserve authorized stop and fault handling.
+- [ ] Record the last confirmed stage ___; while unconfirmed, there are no duplicate actions, mis-sent commands, early releases, or duplicate settlements. Log and skip bad frames; invalid values must not masquerade as zero.
+- [ ] When changing configuration or the database, list the effective scope, conflicts, and recovery path: ___; no credentials are leaked.
 
-## 后续加固与交接
+## Follow-up Hardening and Handoff
 
-- [ ] 按风险选取并发、乱序、断线、重启、资源耗尽、日志关联和回退演练：___。
-- [ ] 交接摘要：改动 ___；禁止行为 ___；结果及验证层级 ___；剩余风险、负责人和下一步 ___。
+- [ ] Select concurrency, out-of-order, disconnect, restart, resource exhaustion, log correlation, and rollback drills according to risk: ___.
+- [ ] Handoff summary: changes ___; prohibited behavior ___; results and verification level ___; remaining risks, owners, and next steps ___.

@@ -1,18 +1,18 @@
-# 数据与状态：按同一时点对账
+# Data and State: reconcile at the same point in time
 
-适用于数据库、缓存、页面和现场不一致。先列各自回答的问题：计划写了什么、事务提交了什么、设备实际做了什么、视图显示了哪一版。仅比较获准的导出和已有日志，不以当前快照代替事发历史。
+Applies when the database, cache, UI, and physical site disagree. First list the question each one answers: what the plan wrote, what the transaction committed, what the device actually did, and which version the view displays. Compare only approved exports and existing logs; do not substitute the current snapshot for the history at the time of the incident.
 
-1. **核身份与时效**：对齐站点、物理仓、设备绑定、任务、步骤、命令、版本和数据模式。检查源时间、接收时间、质量、单位和原始字段。异仓相同位置不是一条记录，缺测不是零，心跳不能证明控制反馈新鲜。
-2. **找状态迁移依据**：对照期望旧状态与版本、影响行数、事务提交或回滚、唯一事件、占用所有者。更新零行先查版本冲突；有 SQL 成功日志不等于已提交。多个当前任务并存时保留冲突，不任选一条。
-3. **定位断点**：已提交未发布，核对持久意图、待发送记录和发布结果；已发送未记结果，核对边缘映射与现场反馈。数据库回滚不能撤销机械动作。不要以重投、删记录或解锁试错。
-4. **对照投影**：按提交版本查缓存失效、只读副本延迟、推送、客户端消费及刷新顺序。若新版本已送达而页面随后采纳旧事件，支持乱序覆盖；若页面只收到旧版本，应先追查上游缺口。
+1. **Verify identity and freshness**: Align site, physical warehouse, device binding, task, step, command, version, and data mode. Check source time, receive time, quality, unit, and raw fields. The same position in a different warehouse is not the same record; a missing measurement is not zero; a heartbeat cannot prove control feedback is fresh.
+2. **Find the basis for state transitions**: Compare the expected prior state and version, affected row count, transaction commit or rollback, unique event, and occupancy owner. If an update affects zero rows, check for a version conflict first; a SQL success log does not mean the transaction committed. When multiple current tasks coexist, preserve the conflict rather than arbitrarily picking one.
+3. **Locate the break**: For committed but unpublished, check persistent intent, pending-send records, and publish results; for sent but unrecorded results, check Edge mapping and field feedback. A database rollback cannot undo mechanical actions. Do not experiment by re-delivering, deleting records, or unlocking.
+4. **Compare projections**: Check cache invalidation, read-replica lag, pushes, client consumption, and refresh order against the committed version. If a new version has been delivered and the page then accepts an old event, that supports out-of-order overwriting; if the page received only the old version, trace the upstream gap first.
 
-例如，旧单完成回执晚于换单：核实是否沿用旧会话、旧步骤和旧占用版本，比较结算唯一记录与实际覆盖，不把计划量当事实。锁租约过期不证明仓已空闲。输出各端版本差异与第一处不一致；权属或停稳证据不明时，不建议释放或恢复派发。
+For example, if an old order's completion receipt arrives after the order was replaced: verify whether the old session, old step, and old occupancy version were reused; compare the unique settlement record with what was actually covered; do not treat planned quantity as fact. An expired lock lease does not prove the warehouse is free. Output per-endpoint version differences and the first inconsistency; when ownership or evidence that the machine is stopped is unclear, do not recommend releasing occupancy or resuming dispatch.
 
-## 断网后为何又动了
+## Why Did It Move Again After the Network Dropped?
 
-先区分 Backend 与 Edge 失联和 PLC 失联。对照失联前最后一个已开始的动作、现场批准的收尾范围、联锁记录和失联后的实际写入。只有上级失联而 PLC 仍可安全独立完成当前动作时，才可能属于获准收尾。若出现下一步，先查对应命令的首次写入记录，区分旧队列、重发与新任务。
+First distinguish loss of the Backend–Edge connection from loss of the PLC connection. Compare the last action started before the disconnection, the site-approved completion scope, interlock records, and actual writes after the disconnection. Only when the upstream connection is lost and the PLC can still safely and independently complete the current action could this be an approved completion. If a next step occurs, first check the initial write record for the corresponding command and distinguish an old queue, a resend, and a new task.
 
-若补传记录缺失，先对照 Edge 进程启动时间和 MQTT 重连时间。默认缓存只在进程内存中，换会话不应清空，进程重启则可能丢失未发送事件。不能据此认定报警未发生或机械未动作。
+If retransmission records are missing, first compare the Edge process start time with the MQTT reconnection time. By default the cache is only in process memory; changing sessions should not clear it, but a process restart may lose unsent events. This does not establish that the alarm did not occur or that the mechanism did not act.
 
-按原发生时间和关联标识核对补传的报警、任务结果和回执，不把接收时间当作新动作时间。整单达标才算完成，确认中途终止且未达标才算失败，否则待核对。单步完成或任务失败均不能证明机械已停或占用已释放。若有替代单，查现场安全核实记录、中控人员手动创建记录、新任务号和剩余量；不以重连或补传作为续作依据。
+Check retransmitted alarms, task results, and receipts by their original occurrence time and correlation ID; do not treat receive time as the time of a new action. An order is complete only when the whole order meets its target; it is failed only when mid-way termination is confirmed and the target was not met; otherwise it awaits reconciliation. Neither a single step completing nor a task failing proves the mechanism has stopped or occupancy has been released. If there is a replacement order, check the on-site safety confirmation record, the manual creation record by control-room personnel, the new task number, and the remaining quantity; do not use reconnection or retransmission as a basis for resuming work.

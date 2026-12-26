@@ -3,10 +3,10 @@ using Edge.Machines.Interface;
 
 namespace Edge.Machines.Discharger;
 
-/// <summary>描述离线装配的抛料机实例。</summary>
-/// <param name="config">已核对设备绑定的实例配置。</param>
+/// <summary>Describes the discharger instance assembled offline.</summary>
+/// <param name="config">Instance configuration whose device binding has been validated.</param>
 public sealed class DischargerMachine(EdgeConfig config) : IMachine
 {
     /// <inheritdoc/>
-    public string Describe() => $"{config.DeviceId} 抛料机 ({config.Protocol})";
+    public string Describe() => $"{config.DeviceId} discharger ({config.Protocol})";
 }

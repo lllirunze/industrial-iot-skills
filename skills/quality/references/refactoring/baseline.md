@@ -1,10 +1,10 @@
-# 渐进重构：先确定什么不能变
+# Incremental refactoring: first determine what must not change
 
-适用于接手旧工程或替换一段实现。先决定这是结构调整还是行为修复，分别评审。没有稳定样本时，先设计特征测试，不承诺等价。
+Applies when taking over a legacy project or replacing part of an implementation. First decide whether this is a structural change or a behavior fix, and review them separately. Without stable samples, first design characterization tests and do not promise equivalence.
 
-1. **冻结基线**：记录程序、协议、配置和库版本，保存脱敏输入、时序、原始输出字节、状态迁移、占用、账目与日志。先选一单正常完成，再覆盖本次涉及的失败分支。标出允许变化的时间戳等字段，不忽略动作顺序和次数。
-2. **缩小切口**：例如从订阅回调抽取“这条反馈属于当前步骤吗”。先保留外部字段、存储和调用顺序，用同一组离线样本分别运行新旧实现，输出逐项差异。不要同时更换 ORM、修改协议和重写流程；禁止两套实现向真机双发。
-3. **单独修复**：若旧版会把上一步回执当完成，先提供会失败的复现用例。修复版仅允许预先声明的差异：旧回执被忽略，当前占用不释放；正确回执仍只结算一次。不能把危险旧行为当作必须保留的基线。
-4. **逐步回退**：每步记录可恢复版本、触发条件和负责人。新旧格式不兼容时，先用隔离副本演练迁移、备份恢复和新版数据保全，无法安全降级则标明禁止直接回退。出现未解释的发送或账目差异即暂停切换。
+1. **Freeze the baseline**: Record the program, protocol, configuration, and library versions; preserve sanitized inputs, timing, raw output bytes, state transitions, occupancy, ledger entries, and logs. Start with one normally completed order, then cover the failure branches involved in this change. Mark fields allowed to vary, such as timestamps; do not ignore action order or counts.
+2. **Narrow the cut**: For example, extract "does this feedback belong to the current step?" from a subscription callback. Keep external fields, storage, and call order unchanged; run the old and new implementations separately on the same set of offline samples and output an item-by-item diff. Do not swap the ORM, change the protocol, and rewrite the flow all at once; neither implementation may send to real equipment.
+3. **Fix separately**: If the old version treats the previous step's receipt as completion, first provide a reproduction case that fails. The fixed version may differ only in pre-declared ways: stale receipts are ignored and the current occupancy is not released; a valid receipt is still settled only once. Dangerous legacy behavior must not be treated as a baseline that has to be preserved.
+4. **Stepwise rollback**: For each step, record the recoverable version, trigger conditions, and owner. When old and new formats are incompatible, first rehearse migration, backup restoration, and preservation of new-version data on an isolated copy; if safe downgrade is not possible, mark direct rollback as forbidden. Pause the switch if an unexplained send or ledger discrepancy appears.
 
-交付一张差异表：样本号、旧结果、新结果、允许理由、证据、恢复点。软件回退不会撤销机械动作；在途任务须核对现场、命令与资源归属，不依靠重启或清库恢复。
+Deliver a difference table: sample number, old result, new result, allowed reason, evidence, and recovery point. A software rollback does not undo mechanical actions; in-flight tasks must be reconciled against the site, commands, and resource ownership, and recovery must not rely on restarting or clearing the database.

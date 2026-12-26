@@ -1,42 +1,42 @@
-# Backend 与 Edge 的 MQTT 消息映射
+# MQTT Message Mapping Between Backend and Edge
 
-已有项目先找同版本的 Topic 构造与解析、消息类型、授权策略、客户端返回值及有效期定义。沿用已有字段和语义，按本次需求选择观测或命令链路。
+In existing projects, first locate the same version's topic construction and parsing, message types, authorization policies, client return values, and validity-period definitions. Reuse existing fields and semantics, and choose the observation or command path according to the current task.
 
-## MQTT 模块如何分工
+## MQTT Module Responsibilities
 
-Backend 和 Edge 各自在 `Communication/Mqtt/` 下按以下职责组织代码。
+Backend and Edge each organize their code under `Communication/Mqtt/` according to the following responsibilities.
 
-| 文件 | 职责 |
+| File | Responsibility |
 |---|---|
-| `Config/MqttConfig.cs` | 绑定本实例的 MQTT 配置 |
-| `Interface/IMqttService.cs` | 定义其他模块可调用的发布和订阅方法 |
-| `Model/MqttPublishResult.cs` | 表达进程内的发布结果，隔离客户端库类型 |
-| `Service/MqttService.cs` | 实现公开接口，协调以下三个服务 |
-| `Service/MqttConnectionService.cs` | 管理本实例的连接和重连，通知订阅服务会话是否恢复 |
-| `Service/MqttPublishService.cs` | 处理发送、序列化和客户端返回结果 |
-| `Service/MqttSubscribeService.cs` | 管理主题订阅、回调注册、消息接收和分发 |
+| `Config/MqttConfig.cs` | Binds the MQTT configuration for this instance |
+| `Interface/IMqttService.cs` | Defines the publish and subscribe methods that other modules can call |
+| `Model/MqttPublishResult.cs` | Represents the in-process publish result and isolates client library types |
+| `Service/MqttService.cs` | Implements the public interface and coordinates the three services below |
+| `Service/MqttConnectionService.cs` | Manages this instance's connection and reconnection, and notifies the subscription service whether the session has recovered |
+| `Service/MqttPublishService.cs` | Handles sending, serialization, and client return results |
+| `Service/MqttSubscribeService.cs` | Manages topic subscriptions, callback registration, message receipt, and dispatch |
 
-三个内部服务共用本实例的 MQTT 客户端。MQTT 业务载荷由各业务模块在 `Message/` 中定义，例如 `Edge/Machines/Scraper/Message/ScraperTelemetryMessage.cs`。通信层的发布结果仅供进程内使用，不随载荷上报。调用方只使用接口声明的公开类型，内部消息和客户端库类型留在模块内。业务模块通过 `IMqttService` 使用通信能力，业务规则保留在所属模块。
+The three internal services share this instance's MQTT client. MQTT business payloads are defined by each business module in `Message/`, for example `Edge/Machines/Scraper/Message/ScraperTelemetryMessage.cs`. Publish results from the communication layer are for in-process use only and are not reported with payloads. Callers use only public types declared by the interface; internal messages and client library types stay inside the module. Business modules use communication capabilities through `IMqttService`, while business rules remain in the owning module.
 
-**离线验证** 用模拟客户端连续重连两次，分别覆盖会话恢复和新建。向同一主题注入一条匹配消息，检查每个预期处理器只被调用一次。此检查只验证回调注册，不保证网络消息只投递一次。
+**Offline verification**: Use a mock client to reconnect twice in succession, covering session recovery and a new session respectively. Inject one matching message into the same topic and verify that each expected handler is called only once. This check validates callback registration only; it does not guarantee that network messages are delivered only once.
 
-**JSON 字段与枚举**：新项目 REST API、SignalR、MQTT 的 JSON 字段统一用 `camelCase`，C# 属性保留 `PascalCase`。复用序列化组件自动转换属性名，例如 System.Text.Json 设置 `PropertyNamingPolicy = JsonNamingPolicy.CamelCase`。枚举值保留英文拼写，中文交给展示端。既有契约不静默改名或改码。
+**JSON fields and enums**: For new projects, JSON fields in REST APIs, SignalR, and MQTT uniformly use `camelCase`, while C# properties retain `PascalCase`. Reuse a serialization component to convert property names automatically, for example setting `PropertyNamingPolicy = JsonNamingPolicy.CamelCase` in System.Text.Json. Enum values retain their English spelling; localizable, human-readable display labels are handled by the presentation layer. Do not silently rename fields or change code values in existing contracts.
 
-分别序列化三个通道的样本并核对原始 JSON：`DeviceId` 和 `TaskStatus` 应输出为 `{"deviceId":"D01","taskStatus":"Running"}`，而不是 `TaskStatus` 或 `"running"`。不能只靠反序列化成功判断大小写正确，也不要假定 REST 配置自动作用于其他通道。
+Serialize samples from all three channels separately and inspect the raw JSON: `DeviceId` and `TaskStatus` should be emitted as `{"deviceId":"D01","taskStatus":"Running"}`, not `TaskStatus` or `"running"`. Do not rely solely on successful deserialization to judge whether casing is correct, and do not assume the REST configuration automatically applies to other channels.
 
-PLC 发送由 Edge 机型协议单独编码。新协议的枚举显式从 `0` 编号，不依赖声明顺序。例如虚构的单字节模式字段约定 `Manual = 0, Auto = 1`，离线断言 `Auto` 编码为 `0x01`，而不是文本 `"1"` 或 `"Auto"`。实际码值、位宽和端序遵循已确认点表；未知值不得回退为 `0` 下发。
+PLC sends are encoded separately by Edge machine-type protocols. For new protocols, number enums explicitly starting at `0`; do not rely on declaration order. For example, a fictional single-byte mode field specifies `Manual = 0, Auto = 1`; an offline assertion checks that `Auto` encodes as `0x01`, not as the text `"1"` or `"Auto"`. Actual code values, bit widths, and endianness follow the confirmed point table; unknown values must not be sent as a fallback of `0`.
 
-## 先打通一条只读观测
+## First Establish a Single Read-Only Observation Path
 
-Backend 和 Edge 各自把连接、Topic、序列化和订阅放在 `Communication/Mqtt/`。首版直接使用 MQTT 客户端适配器，无需另建消息队列、通用总线或共享类库。用项目中的主题表和 JSON 样本固定消息契约。若已有 Contracts，沿用其中的稳定消息类型。
+Backend and Edge each keep connection, topics, serialization, and subscriptions in `Communication/Mqtt/`. For the first version, use the MQTT client adapter directly; there is no need to create another message queue, generic bus, or shared class library. Pin down the message contract using the project's topic table and JSON samples. If Contracts already exist, reuse their stable message types.
 
-新项目示例采用 `{direction}/{version}/{function}[/{deviceId}]`：`e2b` 为 Edge → Backend，`b2e` 为 Backend → Edge，功能用一个小写英文单词。按功能固定层级，仅非单机功能可省略设备段，如公共通知 `b2e/v1/notice`。设备 ID 在同一主题空间内唯一；保留大小写，拒绝空段、`/`、`+`、`#`。多站点设备重名时先确认隔离方案。
+The new-project example uses `{direction}/{version}/{function}[/{deviceId}]`: `e2b` means Edge → Backend and `b2e` means Backend → Edge; the function is one lowercase English word. Fix the hierarchy by function, and omit the device segment only for functions that are not per-device, such as the common notice `b2e/v1/notice`. Device IDs must be unique within the same topic namespace; preserve case, and reject empty segments, `/`, `+`, and `#`. When device names collide across sites, confirm the isolation approach first.
 
-普通状态定时全量上报。每个上报周期从同一版快照读取消息契约约定的全部属性，保留各自的采样时间和质量。无需比较上次发送值。重复发送同一次采样不能刷新采样时间，也不能重复触发业务。数值相同但实际重新采样时，保留新的采样标识。命令回执独立发送。
+Ordinary state is reported in full on a fixed schedule. Each reporting cycle reads all properties defined by the message contract from the same snapshot version, preserving each property's sample time and quality. There is no need to compare against previously sent values. Resending the same sample must not refresh its sample time or trigger business processing again. When a value is numerically unchanged but has actually been resampled, retain the new sample identifier. Command receipts are sent independently.
 
-用模拟时钟连续触发三个上报周期。前两周期使用同一份快照，第三周期只改变质量。假发布器应收到三次完整上报，前两次的采样标识相同，第三次能看到质量变化。周期之间没有额外的变化上报。
+Use a simulated clock to trigger three reporting cycles in succession. The first two cycles use the same snapshot, and the third changes only the quality. A fake publisher should receive three complete reports; the sample identifier is identical for the first two, and the quality change is visible in the third. There are no additional change reports between cycles.
 
-下面的虚构装船机 E03 / D03 示例只约定一个观测属性。Driver 读到 `00 7B`，ShipLoaderV1 按[位置解码样本](../device-integration/drivers.md)得到 12.3 m，机型对象更新臂架伸出长度。Edge 发布器从快照构造以下消息，发往 `e2b/v1/telemetry/D03`。Backend 可订阅 `e2b/v1/telemetry/+` 汇集获授权的设备观测。
+The fictional ship loader E03 / D03 example below specifies only one observed property. The driver reads `00 7B`; ShipLoaderV1 decodes it to 12.3 m using the [position decoding sample](../device-integration/drivers.md), and the machine type object updates the boom extension. The Edge publisher builds the following message from the snapshot and sends it to `e2b/v1/telemetry/D03`. Backend can subscribe to `e2b/v1/telemetry/+` to aggregate authorized device observations.
 
 ```json
 {
@@ -46,22 +46,22 @@ Backend 和 Edge 各自把连接、Topic、序列化和订阅放在 `Communicati
 }
 ```
 
-主题中的 v1 表示消息主版本。Backend 订阅器核对来源、设备绑定和字段后，转交对应的孪生对象。内存快照发生变化后由 Backend 通过 [SignalR](signalr.md) 推送给获准订阅的客户端，观测历史仅按[长期留存需求](../persistence/transactions.md)保存。点位地址、原始帧和 MQTT 客户端类型留在各自适配器中。
+The v1 in the topic denotes the message major version. After verifying the source, device binding, and fields, the Backend subscriber passes the message to the corresponding twin object. After the in-memory snapshot changes, Backend pushes the change through [SignalR](signalr.md) to clients authorized to subscribe; observation history is stored only according to [long-term retention requirements](../persistence/transactions.md). Point addresses, raw frames, and MQTT client types remain in their respective adapters.
 
-离线测试用假发布器捕获 Topic 和载荷，与固定样本逐字段比较。再独立把样本交给 Backend 入口，断言 D03 显示 12.3 m，D01 不变。将主题设备改为 D01 而载荷仍为 D03，应拒绝更新。缺测用 `value: null` 和约定的无效质量码，不能把有效零值当作缺测。
+Offline tests use a fake publisher to capture the topic and payload and compare them field by field against the fixed sample. Then independently feed the sample into the Backend entry point and assert that D03 displays 12.3 m while D01 remains unchanged. Changing the topic device to D01 while the payload still names D03 must reject the update. Represent a missing measurement with `value: null` and the agreed invalid quality code; do not treat a valid zero as a missing measurement.
 
-## 涉及指令时再检查命令和回执
+## When Commands Are Involved, Check Commands and Command Receipts
 
-沿用本例，D03 精确订阅 `b2e/v1/command/D03`，回执发布到 `e2b/v1/receipt/D03`，命令号放在载荷中。离线将缺少目标的 `b2e/v1/command`、方向颠倒的 `e2b/v1/command/D03` 和目标为 D01 的命令交给 D03 入口，断言均不调用驱动。缺少设备段不是广播。
+Continuing this example, D03 subscribes to exactly `b2e/v1/command/D03` and publishes command receipts to `e2b/v1/receipt/D03`, with the command number in the payload. Offline, pass the following to D03's entry point: a command with no target (`b2e/v1/command`), a command with reversed direction (`e2b/v1/command/D03`), and a command targeting D01. Assert that none invoke the driver. A missing device segment is not a broadcast.
 
-1. **发布**：用具名方法接收已授权、已登记的命令。检查目标、版本、单位和期限，进入有界队列，满载明确拒绝。发送前复核期限；一次性动作不保留。分别报告入队、发布、代理确认与对端接收。QoS 不能保证机械只动一次，非保留消息仍可能在持久会话积压。
-2. **订阅**：宿主管理长连接和回调生命周期。客户端身份与权限按实例隔离，精确订阅本机命令；重连检查会话、订阅与获准 QoS，不重复挂回调。校验来源、主题、保留标志、长度和格式，再核对载荷站点、设备与本机绑定、能力、模式、版本、范围和时效。坏消息记录原因，继续处理下一条。
-3. **去重**：按站点、设备、命令号原子登记内容摘要与状态。相同意图重复到达返回已有状态，同号异参报冲突；新消息号不代表新意图。登记后排队失败要记录结局。执行前复查现场授权、占用和期限；重启后若可能已写，先对账。
-4. **采纳**：核对任务、步骤、命令与当前版本，按允许迁移条件更新。迟到的受理不能覆盖终态。短动作号须在设备和会话内唯一关联，回绕或映射丢失时保留未确认。
+1. **Publishing**: Use named methods to accept authorized, registered commands. Check the target, version, unit, and deadline, and enqueue them in a bounded queue; explicitly reject when full. Recheck the deadline before sending; do not retain one-shot actions. Report enqueue, publish, broker acknowledgment, and peer receipt separately. QoS cannot guarantee that machinery moves only once, and non-retained messages can still form a backlog in a persistent session.
+2. **Subscription**: The host manages long-lived connections and callback lifetimes. Isolate client identity and permissions per instance, and subscribe to the exact commands for this machine. On reconnection, check the session, subscriptions, and granted QoS, and do not attach callbacks again. Validate source, topic, retained flag, length, and format, then check the payload's site, device, binding to this machine, capability, mode, version, range, and freshness. Log the reason for bad messages and continue with the next message.
+3. **Deduplication**: Atomically register the content digest and state by site, device, and command number. Repeated arrivals of the same intent return the existing state; the same number with different parameters reports a conflict. A new message number does not represent a new intent. If enqueueing fails after registration, record the outcome. Before execution, recheck on-site authorization, occupancy, and the deadline; after a restart, if a write may have occurred, reconcile first.
+4. **Adoption**: Check the task, step, command, and current version, and update according to permitted transition conditions. A late acceptance must not overwrite a terminal state. Short action numbers must be uniquely correlated within the device and session; when they wrap or their mapping is lost, keep the state unconfirmed.
 
-## 例：只判断回显，不判断机械完成
+## Example: Judge Only the Echo, Not Mechanical Completion
 
-供等待窗口结束时调用。假设上游已核实目标、任务、命令映射，`isUsable` 代表同会话、唯一、新鲜且质量合格；`expected` 来自本次写入记录。等待期间不匹配帧只作观察，不能提前结束等待。
+Call this at the end of the wait window. Assume the upstream has verified the target, task, and command mapping; `isUsable` means the echo is from the same session, unique, fresh, and of acceptable quality; `expected` comes from the current write record. During the wait, non-matching frames are observations only and must not end the wait early.
 
 ```csharp
 public enum EchoResult { Unconfirmed, EchoMatched }
@@ -75,10 +75,10 @@ public static class EchoRules
             return EchoResult.Unconfirmed;
         }
 
-        // 回显只证明动作号匹配，不能替代机构到位或停止反馈。
+        // An echo proves only that the action number matches; it cannot replace in-position or stop feedback from the mechanism.
         return EchoResult.EchoMatched;
     }
 }
 ```
 
-离线断言：`Evaluate(17, 17, true)` 只匹配；C42 的 `Evaluate(17, 16, true)`、缺失或旧会话均未确认。再从消费入口两次注入 C42 并模拟重连：D1 最多一次启动写入，D2 零写入，不释放同仓占用。对比已登记记录、回执结果和模拟写入次数，不能只看订阅调用成功。
+Offline assertions: `Evaluate(17, 17, true)` returns a match; for C42, `Evaluate(17, 16, true)`, missing echoes, and echoes from an old session are all unconfirmed. Then inject C42 twice through the consumption entry point and simulate reconnection: D1 performs at most one start write, D2 performs zero writes, and same-warehouse occupancy is not released. Compare the registered records, command receipt results, and simulated write count; do not look only at whether the subscription call succeeded.

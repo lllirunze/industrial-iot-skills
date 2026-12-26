@@ -1,20 +1,20 @@
-# 通信：逐段核对“已发送”
+# Communication: check "sent" link by link
 
-从已有脱敏记录找同一设备、命令与会话。先确认协议版本及实际阶段含义，再从最接近缺口的相邻两端查起。没有对应协议能力时写明不可观测，不推定成功或失败。
+Find the same device, command, and session in existing sanitized records. First confirm the protocol version and the actual meaning of each stage, then start from the two adjacent ends closest to the gap. When the protocol has no such capability, state that it is unobservable; do not infer success or failure.
 
-按症状选路径。命令按 REST 受理记录 → MQTT → Edge → TCP → 回执 → Backend 提交追踪。当前值与历史不一致时，先确认该属性是否要求留存以及采样规则。按设备、属性、会话、序号对照 PLC 帧、Edge 观测、MQTT 消费、Backend 内存快照、REST 返回和实际留存的历史。没有当前状态表或未留存历史不代表未收到观测。仅使用已有脱敏材料。
+Choose the path by symptom. Trace a command along REST acceptance record → MQTT → Edge → TCP → receipt → Backend commit. When the current value and history disagree, first confirm whether that attribute is required to be retained and what the sampling rules are. By device, attribute, session, and sequence number, compare PLC frames, Edge observations, MQTT consumption, Backend in-memory snapshots, REST responses, and actually retained history. The absence of a current-state table or retained history does not mean the observation was never received. Use only existing sanitized material.
 
-若 REST 快照已更新而 Unity 仍显示旧值，按同一设备和属性的版本核对 Backend 内存更新、SignalR 推送目标、重连后的授权订阅和客户端应用记录。服务端发送完成不能证明客户端已展示。
+If the REST snapshot is updated but Unity still shows an old value, check Backend in-memory updates, SignalR push targets, authorized subscriptions after reconnection, and client application records by version for the same device and attribute. A completed server send does not prove the client displayed it.
 
-| 已有证据 | 下一项只读核对 | 不能推出 |
+| Existing evidence | Next read-only check | Cannot imply |
 |---|---|---|
-| API 受理或本地入队 | 队列出队、过期、客户端连接与发布结果，按实际 QoS 查可用确认 | 代理已接收或对端已处理 |
-| 代理收到发布 | 两端主题逐段比较，核对大小写、前导斜杠、订阅确认、会话重建、保留标志与边缘原始接收 | 目标设备允许执行 |
-| 边缘收到 | 本机与目标身份、模式、期限、控制权、拒绝码、去重结果、队列等待、选中处理器 | 已写 PLC |
-| 组帧或本机 TCP 写入 | 区分待写字节与写完成；核对长度、编码、单位、端序、连接会话和写入异常 | PLC 收到、接受或机构动作 |
-| 反馈帧 | 按协议重组拆包粘包，排除断线残帧，核验校验字段、质量、时效、动作号映射及拒绝码 | 任意回显都能证明机械完成 |
-| 有效完成反馈 | 上报、后台采纳或忽略原因、事务提交及展示版本 | 已结算或页面已刷新 |
+| API acceptance or local enqueue | Queue dequeue, expiry, client connection, and publish result; check available acknowledgements for the actual QoS | The broker received it or the peer processed it |
+| Broker received the publish | Compare both ends' topics segment by segment; check case, leading slash, subscription acknowledgement, session recreation, retain flag, and raw data actually received at Edge | The target device permits execution |
+| Edge received it | Local and target identity, mode, deadline, control ownership, rejection code, deduplication result, queue wait, selected handler | The PLC was written |
+| Frame assembly or local TCP write | Distinguish bytes pending write from write completion; check length, encoding, unit, endianness, connection session, and write exceptions | The PLC received, accepted, or the mechanism acted |
+| Feedback frame | Reassemble split and coalesced packets per the protocol, exclude residual frames from disconnects, and verify checksum fields, quality, freshness, action-number mapping, and rejection codes | Any echo proves mechanical completion |
+| Valid completion feedback | Reporting, reason the Backend accepted or ignored it, transaction commit, and displayed version | It has been settled or the page has refreshed |
 
-**重连后疑似重复**：分别计数同一意图的投递、处理器调用、动作写入、PLC 接受与机械完成。比对会话重建、旧订阅残留、重复回调、保留消息、过期判断与去重记录。周期帧不等于新启动，MQTT 投递保证不等于机械只动作一次。
+**Suspected duplicate after reconnection**: Count, separately, deliveries of the same intent, handler invocations, action writes, PLC acceptances, and mechanical completions. Compare session recreation, leftover old subscriptions, duplicate callbacks, retained messages, expiry checks, and deduplication records. A periodic frame is not a new start, and MQTT delivery guarantees do not mean the mechanism acts only once.
 
-**停止未确认**：核对停止对象与请求版本、发送循环捕获版本、写入结果、PLC 识别和各机构动作后的停止反馈。脉冲清除或过期不证明停稳。遇短号回绕、会话切换或多个匹配时保持未确认，请电气人员核查现有模式、联锁和诊断记录，不反复点按钮验证。
+**Stop not confirmed**: Check the stop target and request version, the version captured by the send loop, write results, PLC recognition, and stop feedback after each mechanism's action. Clearing a pulse or reaching expiry does not prove the machine has stopped. When a short ID wraps around, the session changes, or multiple matches occur, keep it unconfirmed; ask electrical personnel to check the existing mode, interlocks, and diagnostic records, and do not repeatedly press buttons to verify.

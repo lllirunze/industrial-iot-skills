@@ -12,26 +12,26 @@ function fixture(t, { version = '0.2.0', private: isPrivate = false, changelog }
     name: 'industrial-iot-skills', version, ...(isPrivate ? { private: true } : {}),
   }));
   fs.writeFileSync(join(root, 'CHANGELOG.md'), changelog ?? [
-    '# 变更记录', '',
-    '## 0.2.0 · 2026-12-27', '', '- 下一版。', '',
-    '## 0.1.0 · 2026-12-26', '', '- 稳定版。', '- 第二项。', '',
+    '# Changelog', '',
+    '## 0.2.0 · 2026-12-27', '', '- Next release.', '',
+    '## 0.1.0 · 2026-12-26', '', '- Stable release.', '- Second item.', '',
   ].join('\n'));
   return root;
 }
 
-test('发布标签、版本号与 Changelog 一致时提取对应说明', t => {
+test('extracts matching notes when release tag, version, and changelog agree', t => {
   const notes = releaseNotes('v0.2.0', fixture(t));
-  assert.equal(notes, '- 下一版。');
+  assert.equal(notes, '- Next release.');
 });
 
-test('拒绝不一致标签、未发布版本和私有包', t => {
-  assert.throws(() => releaseNotes('v0.1.0', fixture(t)), /标签 v0\.1\.0 与 package\.json 版本 0\.2\.0 不一致/);
+test('rejects mismatched tags, unreleased versions, and private packages', t => {
+  assert.throws(() => releaseNotes('v0.1.0', fixture(t)), /Tag v0\.1\.0 does not match package\.json version 0\.2\.0/);
   assert.throws(() => releaseNotes('v0.2.0', fixture(t, { private: true })), /private/);
   assert.throws(() => releaseNotes('v0.1.0', fixture(t, {
-    version: '0.1.0', changelog: '# 变更记录\n\n## 0.1.0 · 未发布\n\n- 还没发。\n',
-  })), /已发布日期/);
+    version: '0.1.0', changelog: '# Changelog\n\n## 0.1.0 · Unreleased\n\n- Not shipped yet.\n',
+  })), /released date/);
   assert.throws(() => releaseNotes('v0.1.0', fixture(t, {
     version: '0.1.0',
-    changelog: '# 变更记录\n\n## 0.1.0 · 2026-12-26\n\n## 0.0.9 · 2026-12-20\n\n- 旧版。\n',
-  })), /没有变更说明/);
+    changelog: '# Changelog\n\n## 0.1.0 · 2026-12-26\n\n## 0.0.9 · 2026-12-20\n\n- Old version.\n',
+  })), /no change notes/);
 });

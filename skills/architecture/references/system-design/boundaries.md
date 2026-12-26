@@ -1,218 +1,218 @@
-# Backend 与 Edge 的双向通信和存储
+# Bidirectional communication and storage between Backend and Edge
 
-默认只交付两个应用。前端和 Unity 是外部调用方，PLC、MQTT Broker 和数据库是对接对象。下图包含可选的命令路径。只读项目保留观测上报、存储、查询和推送，以及轮询协议必需的读请求。用模拟驱动验证采集可以更新看板，控制写入次数为零。需要远程操作时单独核对控制权、目标、互斥、联锁与反馈。只有明确要求自动编排任务时才加入调度模块。图中箭头表示数据流，TCP 建连方和报文时序以现场协议为准。
+By default, deliver only two applications. Front-end and Unity clients are external callers; the PLC, MQTT Broker, and database are integration points. The diagram includes the optional command path. A read-only project retains observation reporting, storage, querying, and push, plus the read requests required by polling protocols. Verify with a simulated driver that collection can update the dashboard while the number of control writes is zero. When remote operation is required, separately verify control ownership, targets, mutual exclusion, interlocks, and feedback. Add a scheduling module only when automatic task orchestration is explicitly required. Arrows in the diagram represent data flows; the TCP connecting side and message timing are determined by the on-site protocol.
 
 ```mermaid
 flowchart LR
-    C[前端 / Unity] -->|REST 提交与查询| B[Backend]
-    B -->|REST 受理结果 / 快照 / 历史| C
-    B -->|SignalR 状态变化 / 报警变化 / 命令进度| C
+    C[Front-end / Unity] -->|REST submit and query| B[Backend]
+    B -->|REST acceptance result / snapshot / history| C
+    B -->|SignalR state changes / alarm changes / command progress| C
     B -->|b2e/v1/command/D01| Q[MQTT Broker]
-    Q -->|b2e/v1/command/D01| E[Edge · 每机一实例]
-    E -->|TCP 请求帧| P[PLC]
-    P -->|TCP 应答或主动上报| E
-    E -->|e2b · 遥测与回执| Q
-    Q -->|e2b · 遥测与回执| B
-    B <-->|业务记录与时序查询| D[PostgreSQL + TimescaleDB]
+    Q -->|b2e/v1/command/D01| E[Edge · one instance per machine]
+    E -->|TCP request frame| P[PLC]
+    P -->|TCP response or unsolicited report| E
+    E -->|e2b · telemetry and receipts| Q
+    Q -->|e2b · telemetry and receipts| B
+    B <-->|Business records and time-series queries| D[PostgreSQL + TimescaleDB]
 ```
 
-| 场景 | 协作方式 | 验收重点 |
+| Scenario | Collaboration | Acceptance focus |
 |---|---|---|
-| 下发命令 | REST 入口 → Backend 授权、目标和占用校验 → 记录命令 → MQTT → 指定 Edge 校验并交给机型对象 → 协议编码 → TCP 写入 | 用命令号跟踪，分别记录受理、发布、本机写入与现场证据 |
-| 上报数据 | Edge 接收完整帧，按协议解码。独立观测走 telemetry，能关联命令的反馈走 receipts，同帧可产生两种消息 | PLC 主动上报无需先有 REST 请求。观测更新孪生，回执按证据推进命令 |
-| 实时推送 | Backend 更新内存快照 → SignalR → 有权限的前端或 Unity 连接 | 在线时直接消费推送。首次订阅和重连用 REST 快照衔接，不定时查询，不透传 MQTT 原始报文 |
-| 存储与查询 | Backend 用例处理消息，将业务状态和历史样本写入对应表。REST 查询读取当前快照、命令阶段或时间区间内的历史 | 查询不触发 PLC 读写。历史补录不回退当前状态，也不派发命令 |
+| Dispatch a command | REST entry → Backend validates authorization, target, and occupancy → record command → MQTT → designated Edge validates and hands it to the machine-type object → protocol encoding → TCP write | Track by command ID; record acceptance, publish, local write, and field evidence separately |
+| Report data | Edge receives the complete frame and decodes it according to the protocol. Independent observations go through telemetry; feedback that can be correlated to a command goes through receipts; the same frame may produce both types of message | PLC unsolicited reports do not require a prior REST request. Observations update the twin, and receipts advance the command according to evidence |
+| Real-time push | Backend updates the in-memory snapshot → SignalR → authorized front-end or Unity connection | When online, consume pushes directly. Bridge the first subscription and reconnection with a REST snapshot; do not poll periodically or pass through raw MQTT messages |
+| Storage and query | Backend use cases process messages and write business state and historical samples to the corresponding tables. REST queries read the current snapshot, command stage, or history for a time range | Queries do not trigger PLC reads or writes. Backfilling history does not roll back current state or dispatch commands |
 
-**依据与限度**：ISO 23247-2:2021 §3、§5.2、§5.3.1 区分域与实现实体。可观测制造域是被表示的现实对象，在孪生框架之外；框架内区分设备通信域、数字孪生域和用户域。这里把边缘、站点服务和消费端映射到这三类职责。域不等于进程；以下文件夹、数据库与消息方案是工程建议，不是标准条款或合规证明。
+**Basis and limitations**: ISO 23247-2:2021 §3, §5.2, and §5.3.1 distinguish domains from implementation entities. The observable manufacturing domain is the represented real-world object, outside the twin framework; within the framework, distinguish the device communication domain, digital twin domain, and user domain. This document maps edge, site services, and consuming clients to those three classes of responsibility. Domains are not processes; the following folders, database, and messaging approach are engineering recommendations, not standard clauses or proof of compliance.
 
-## 一个 Backend 与多个 Edge
+## One Backend and multiple Edges
 
-这是新项目的默认组织方式。一个后端集中维护台账、孪生状态和跨机调度。每个 Edge 实例只对接一台机器，所有实例使用同一个发布包。新项目按团队约定使用小写的仓库级目录（`src/`、`tests/`、`docs/`、`tool/`）。C# 项目目录及内部源码目录采用 PascalCase，例如 `src/Edge/Machines/ShipLoader/`。已有项目沿用原有约定。以下三台机器仅作示范，目录按实际需求创建。
+This is the default organization for new projects. One backend centrally maintains the device registry, twin state, and cross-machine scheduling. Each Edge instance connects to only one machine, and all instances use the same release package. By team convention, new projects use lowercase repository-level directories (`src/`, `tests/`, `docs/`, `tool/`). C# project directories and their internal source directories use PascalCase, for example `src/Edge/Machines/ShipLoader/`. Existing projects keep their existing conventions. The three machines below are illustrative only; create directories according to actual needs.
 
-新项目默认在仓库根目录提供一个主解决方案文件，包含 Backend、Edge 和各自的测试项目，不包含 `tool/`。解决方案只是统一的开发与构建入口，不改变 Backend、Edge 各自独立部署的方式。
+By default, a new project provides one main solution file at the repository root containing Backend, Edge, and their respective test projects, but not `tool/`. The solution is only a unified development and build entry point; it does not change the independent deployment of Backend and Edge.
 
 ```text
 src/
   Backend/
-    Communication/SignalR/   Hub 管理订阅，推送器发送状态、报警变化和命令进度
-    Persistence/             数据库连接、ORM 注册与事务支持
-    Communication/Mqtt/      订阅观测和回执，按需发布命令
-    Positions/               位置状态、更新规则和只读查询
-      Controller/PositionController.cs  位置查询的 REST 请求绑定与响应
-      Repository/PositionRepository.cs  位置查询与持久化
-    Dispatch/                有调度需求才加任务和占用规则
+    Communication/SignalR/   Hub manages subscriptions; the pusher sends state, alarm changes, and command progress
+    Persistence/             Database connections, ORM registration, and transaction support
+    Communication/Mqtt/      Subscribes to observations and receipts; publishes commands as needed
+    Positions/               Position state, update rules, and read-only queries
+      Controller/PositionController.cs  REST request binding and response for position queries
+      Repository/PositionRepository.cs  Position queries and persistence
+    Dispatch/                Add task and occupancy rules only when scheduling is required
   Edge/
-    Program.cs               读取实例配置，向 DI 容器注册机型、协议和驱动
-    Startup/EdgeInitializer.cs  由 .NET Host 调用，协调启动检查和退出
-    Factory/MachineFactory.cs  校验实例绑定，按机型键从容器取得业务对象
-    appsettings.json         实例基础配置，包括日志、MQTT、PLC 和设备绑定
-    Config/EdgeConfig.cs     实例身份与机型选择
-    Config/ScraperConfig.json  刮板机实例的专属业务参数示例
+    Program.cs               Reads instance configuration and registers machine types, protocols, and drivers in the DI container
+    Startup/EdgeInitializer.cs  Called by the .NET Host to coordinate startup checks and shutdown
+    Factory/MachineFactory.cs  Validates the instance binding and resolves the business object from the container by machine-type key
+    appsettings.json         Instance basic configuration, including logging, MQTT, PLC, and device binding
+    Config/EdgeConfig.cs     Instance identity and machine-type selection
+    Config/ScraperConfig.json  Example of a scraper instance's dedicated business parameters
     Machines/
-      Scraper/               刮板机业务
-        ScraperMachine.cs        机型入口，接收观测并管理状态更新
-        Model/ScraperState.cs    实时状态及自身判断
-        Config/ScraperConfig.cs  刮板机业务配置类
-        Rule/ScraperRunningRule.cs  需要独立测试的复杂运行判断
+      Scraper/               Scraper business
+        ScraperMachine.cs        Machine-type entry point; receives observations and manages state updates
+        Model/ScraperState.cs    Real-time state and its own judgments
+        Config/ScraperConfig.cs  Scraper business configuration class
+        Rule/ScraperRunningRule.cs  Complex running judgment that requires independent tests
         Protocol/ScraperProtocolV1.cs
-      Discharger/            抛料机业务
+      Discharger/            Discharger business
         Protocol/DischargerProtocolV1.cs
-      ShipLoader/            装船机业务
+      ShipLoader/            Ship loader business
         Protocol/ShipLoaderProtocolV1.cs
     Communication/Tcp/
       Config/TcpConfig.cs
-      Interface/ITcpService.cs          其他模块调用 TCP 的统一契约
-      Service/TcpService.cs            实现契约，协调内部服务
-      Service/TcpConnectionService.cs  管理连接与重连
-      Service/TcpReceiveService.cs     每个会话唯一的接收入口
-      Service/TcpSendService.cs        统一发送完整报文
-      Service/TcpHeartbeatService.cs   仅协议约定应用层心跳时启用
-    Communication/Mqtt/      发布观测和回执，按需订阅本机命令
+      Interface/ITcpService.cs          Unified contract for other modules to call TCP
+      Service/TcpService.cs            Implements the contract and coordinates internal services
+      Service/TcpConnectionService.cs  Manages connections and reconnection
+      Service/TcpReceiveService.cs     Single receive entry point per session
+      Service/TcpSendService.cs        Sends complete messages uniformly
+      Service/TcpHeartbeatService.cs   Enabled only when the protocol specifies an application-layer heartbeat
+    Communication/Mqtt/      Publishes observations and receipts; subscribes to local commands as needed
 tests/
   Backend.Tests/Positions/
   Edge.Tests/Machines/
 ```
 
-两端的 `Communication/Mqtt/` 采用相同的职责划分。其他模块通过 `Interface/IMqttService.cs` 调用，`Service/MqttService.cs` 协调连接、发布与订阅。MQTT 业务载荷放在所属业务模块的 `Message/`。发布结果等仅用于进程内调用的类型放在通信模块的 `Model/`。两端通过 Topic 和载荷约定互通。
+Both sides' `Communication/Mqtt/` use the same division of responsibilities. Other modules call it through `Interface/IMqttService.cs`, and `Service/MqttService.cs` coordinates connection, publishing, and subscription. MQTT business payloads go in the owning business module's `Message/`. Types used only for in-process calls, such as publish results, go in the communication module's `Model/`. The two sides interoperate through the topic and payload contract.
 
-Backend 和 Edge 可以各自构建部署。机型目录随 Edge 一起发布，无需为每台机器复制项目。两端各自接入 MQTT Broker，按[消息契约](../data-and-contracts/evidence.md)协作，避免互相引用业务实现。首版可将主题表与 JSON 样本放在仓库的 `docs/mqtt/`，两端测试读取同一份样本。仅验证一个离线属性时，可以先在测试进程内组合样本适配器和业务对象。
+Backend and Edge can be built and deployed independently. Machine-type directories are released with Edge, so there is no need to copy the project for every machine. Each side connects to the MQTT Broker and collaborates according to the [message contract](../data-and-contracts/evidence.md), avoiding references to each other's business implementations. In the first version, the topic table and JSON samples can be placed in the repository's `docs/mqtt/`, with tests on both sides reading the same sample. When validating only one offline property, you can first compose a sample adapter and a business object inside the test process.
 
-## 小工具与脚本放在根目录 tool/
+## Small tools and scripts live in the root tool/ directory
 
-`tool/` 放开发、运维、数据分析和通信模拟用的独立小工具与脚本，例如分析导出的数据、模拟 HTTP 接口、模拟 PLC 另一端连接。它们与正式业务没有直接依赖，只通过文件、网络协议或公开接口与被测对象交互，不需要理解或引用项目内部业务实现。
+`tool/` holds independent small tools and scripts for development, operations, data analysis, and communication simulation, such as analyzing exported data, simulating an HTTP endpoint, or simulating the remote end of a PLC connection. They have no direct dependency on formal business code and interact with the thing under test only through files, network protocols, or public interfaces. They do not need to understand or reference internal business implementations.
 
-工具以 `.ps1`、`.py` 等简单脚本为主，在 `tool/` 下按功能建子目录分类，例如 `tool/mock-plc/`、`tool/analyze-export/`。每个功能目录可以包含多个脚本、辅助文件、配置和样本，不要求单文件，也不要求复杂工程结构；不要求共享工具自带测试或验证脚本，手工运行查看输出即可。
+Tools are mainly simple scripts such as `.ps1` and `.py`, grouped into functional subdirectories under `tool/`, for example `tool/mock-plc/` and `tool/analyze-export/`. Each functional directory may contain multiple scripts, supporting files, configuration, and samples; a single file or a complex project structure is not required. Shared tools are not required to include their own tests or validation scripts; running them manually and inspecting the output is sufficient.
 
-工具需要第三方依赖时，依赖清单随功能目录保存（例如 `requirements.txt`），只在该工具自己的独立环境中安装，不加入主项目的 `.csproj` 或全局环境；没有第三方依赖就不创建。
+When a tool requires third-party dependencies, keep the dependency manifest in its functional directory (for example, `requirements.txt`) and install dependencies only in that tool's own isolated environment. Do not add them to the main project's `.csproj` or the global environment; if there are no third-party dependencies, do not create a manifest.
 
-工具的连接地址等参数直接写在脚本开头的配置区，按现场需要修改脚本。真实密码、Token 等敏感值不提交到 Git；需要这类值的脚本放 `tool/local/`，本地使用。
+Put tool parameters such as connection addresses directly in a configuration section at the top of the script, and modify the script as needed for the site. Never commit sensitive values such as real passwords or tokens to Git; scripts that need such values go in `tool/local/` for local use.
 
-只把可复用、需要团队共享的工具提交到 Git；一次性临时脚本留在本地并放在 `tool/local/`。工具的分析结果、导出文件、日志和临时产物统一写入 `tool/output/<功能名>/`。仓库根目录 `.gitignore` 忽略 `tool/local/` 和 `tool/output/`，不把这些内容提交到仓库。输出文件是覆盖还是按时间戳分目录由工具自行决定。
+Commit only reusable tools that need to be shared with the team; keep one-off temporary scripts local in `tool/local/`. Tool analysis results, exports, logs, and temporary artifacts all go under `tool/output/<feature>/`. The repository root `.gitignore` ignores `tool/local/` and `tool/output/`; do not commit these contents. Whether a tool overwrites its output files or creates directories per timestamp is left to the tool.
 
-**工具的存在不得影响 C# 项目的构建与运行。** `tool/` 不属于主解决方案，不被 `src/` 或 `tests/` 引用，也不把自己的代码编入 Backend、Edge 的发布包或启动流程。主项目的还原、构建、测试、发布和 CI 不扫描或依赖 `tool/`；工具缺失或不执行不影响主项目。默认只使用简单脚本，不建立 C# 工程；确有必须编译的独立工具需求时再单独评估。
+**The presence of tools must not affect the build or execution of C# projects.** `tool/` is not part of the main solution, is not referenced by `src/` or `tests/`, and does not compile its code into Backend or Edge release packages or startup flows. The main project's restore, build, test, publish, and CI do not scan or depend on `tool/`; missing or unexecuted tools do not affect the main project. Use simple scripts by default and do not create a C# project; separately evaluate only when there is a genuinely necessary standalone compiled tool.
 
-工具可以随意增删，不作为系统运行的必要组成。需要被正式业务调用、共享给 Service 或改变系统行为的能力，应移到 `src/`，不属于 `tool/`。已有项目的现有脚本目录保持不动。
+Tools can be freely added or removed and are not required components of system operation. Capabilities that must be called by formal business code, shared with a Service, or used to change system behavior belong in `src/`, not `tool/`. Existing script directories in existing projects remain unchanged.
 
-## 从状态归属推导模块目录
+## Derive module directories from state ownership
 
-以「看板显示位置，调度判断位置是否可用」为例。先分清不同事实，不用一个 `IsOnline` 或 `Status` 代替它们：
+Take "the dashboard displays position, and scheduling decides whether the position is usable" as an example. First distinguish the different facts; do not replace them with a single `IsOnline` or `Status`:
 
-| 事实 | 谁维护、依据是什么 | 断线后如何解释 |
+| Fact | Who maintains it, and based on what | How to interpret it after disconnection |
 |---|---|---|
-| 连接是否可用 | Edge 的 Driver 根据当前会话维护 | 重连只恢复通信，不证明位置已更新 |
-| 最后可信位置 | Backend 的 Positions 根据带设备标识、单位、质量和采样时间的观测更新 | 保留最后可信值及时间，标出失联或过期，不用零覆盖 |
-| 位置是否满足本次调度 | Dispatch 读取快照，按任务要求判断质量与数据年龄 | 证据不足时不允许新启动，不反写位置质量 |
+| Whether the connection is available | Edge's Driver maintains it from the current session | Reconnection restores communication only and does not prove that the position has been updated |
+| Last trusted position | Backend's Positions updates it from observations with device identity, unit, quality, and sampling time | Retain the last trusted value and time, mark disconnected or expired, and do not overwrite with zero |
+| Whether the position meets this scheduling request | Dispatch reads the snapshot and evaluates quality and data age against task requirements | When evidence is insufficient, do not allow a new start and do not write back to position quality |
 
-**Backend 一级按业务或独立技术能力划分，二级按实际职责分组。** `Positions` 和 `Dispatch` 分别维护观测事实与业务决策；`Api`、`Communication`、`Persistence` 负责对接外部系统，不拥有调度规则。团队约定 Backend 业务模块和 Edge 机型模块按职责建目录，目录名统一用单数。即使只有一个模型和一个服务，也分别放进 `Model/` 和 `Service/`。调度需要协调多步操作、维护任务状态并独立测试资格规则时，可这样展开：
+**Backend's top-level modules are divided by business or independent technical capability; second-level directories are grouped by actual responsibility.** `Positions` and `Dispatch` maintain observation facts and business decisions respectively; `Api`, `Communication`, and `Persistence` integrate with external systems and do not own scheduling rules. By team convention, Backend business modules and Edge machine-type modules create directories by responsibility, using singular names. Even with only one model and one service, place them in `Model/` and `Service/` respectively. When scheduling must coordinate multiple steps, maintain task state, and independently test eligibility rules, it can be structured as follows:
 
 ```text
 Backend/Dispatch/
-  Service/DispatchService.cs          读取位置快照，调用规则，协调任务与保存
-  Model/DispatchTask.cs               维护任务状态和允许的转换
-  Rule/PositionEligibility.cs         判断快照是否满足任务要求
+  Service/DispatchService.cs          Reads the position snapshot, calls rules, and coordinates tasks and persistence
+  Model/DispatchTask.cs               Maintains task state and allowed transitions
+  Rule/PositionEligibility.cs         Determines whether the snapshot meets task requirements
 ```
 
-应用级配置类放在项目根目录的 `Config/`，通信和业务配置类放在所属模块的 `Config/`。例如 `Backend/Communication/Mqtt/Config/MqttConfig.cs`、`Edge/Machines/Scraper/Config/ScraperConfig.cs`。业务规则文件仍放在所属模块的 `Rule/`。每个枚举单独使用与类型同名的文件。内部枚举放在所属模块的 `Enum/`，例如 `Scraper/Enum/ScraperRunningState.cs`。跨模块公开的枚举放在提供方的 `Enum/`，例如 `Positions/Enum/PositionQuality.cs`。没有对应文件就不建目录。两个模块都需要调度结论时，复用调度入口，不把判定搬进 `Common/Utils`。
+Put application-level configuration classes in the project root's `Config/`, and communication and business configuration classes in the owning module's `Config/`. For example, `Backend/Communication/Mqtt/Config/MqttConfig.cs` and `Edge/Machines/Scraper/Config/ScraperConfig.cs`. Business rule files still go in the owning module's `Rule/`. Each enum uses its own file with the same name as the type. Put internal enums in the owning module's `Enum/`, for example `Scraper/Enum/ScraperRunningState.cs`. Put enums exposed across modules in the provider's `Enum/`, for example `Positions/Enum/PositionQuality.cs`. If there is no corresponding file, do not create the directory. When two modules both need a scheduling conclusion, reuse the scheduling entry point rather than moving the determination into `Common/Utils`.
 
-**Service 按实际业务职责拆分。** 这是 Backend 和 Edge 共用的团队约定。刮板机只需上报状态时，一个 `ScraperStateService` 就够了。位置和速度随同一份快照上报，无需按字段拆分。若 Edge 还要独立跟踪 PLC 上报的报警变化，就在同一 `Service/` 下增加 `ScraperAlarmService`。若只需展示 PLC 故障码，随状态上报即可。
+**Split Services by actual business responsibility.** This team convention applies to both Backend and Edge. When the scraper only needs to report state, one `ScraperStateService` is enough. Position and speed are reported in the same snapshot, so there is no need to split by field. If Edge also needs to track alarm changes reported independently by the PLC, add `ScraperAlarmService` under the same `Service/`. If only the PLC fault code needs to be displayed, include it in the state report.
 
-**设备报警只由 PLC 产生和解除。** 按团队约定，Edge 依照机型协议解析并上报故障位或故障码，Backend 记录并展示。即使刮板机温度升高，软件也不自行判定电机过热。通信中断单独记录为运行诊断。
+**Equipment alarms are raised and cleared only by the PLC.** By team convention, Edge parses and reports fault bits or fault codes according to the machine-type protocol, and Backend records and displays them. Even if a scraper's temperature rises, the software does not decide on its own that the motor is overheating. Communication interruptions are recorded separately as operational diagnostics.
 
-离线回放一次 PLC 过热报警，随后模拟断线和重连。断线期间保留最后一次报警并标明当前状态未知，重连本身不能解除报警。只有收到协议规定的有效解除信号才能记录恢复。若以故障码消失表示解除，须确认收到的是完整有效的故障清单。
+Replay one PLC overheat alarm offline, then simulate disconnection and reconnection. During disconnection, retain the last alarm and mark the current state as unknown; reconnection itself cannot clear the alarm. Record recovery only after receiving the valid clearing signal specified by the protocol. If clearing is represented by the disappearance of a fault code, first confirm that a complete, valid fault list was received.
 
-**一次持续故障只记一条报警。** Backend 按设备编号和故障码查找未恢复记录。首次上报时新增，持续上报时保留原开始时间，收到 PLC 有效解除信号后在原记录填入恢复时间。解除后再次发生才新增。不同设备的相同故障码分别记录。若同一设备多个部件可独立上报同一码，按机型协议再区分部件。
+**Record only one alarm for each persistent fault.** Backend looks up an unresolved record by device ID and fault code. On the first report, add a record; on repeated reports, keep the original start time; after receiving a valid clearing signal from the PLC, fill the recovery time into the original record. Create a new record only if the fault occurs again after clearing. Record the same fault code separately for different devices. If multiple components of the same device can independently report the same code, distinguish the component according to the machine-type protocol.
 
-**中控查看报警，无需人工确认。** Backend 将报警发生和恢复写入数据库，提交成功后通过 SignalR 推送变化。中控台通过 REST 查询当前报警和历史记录。看到电机过热时，中控同事直接通知现场技术人员处理。软件不要求点击确认、登记维修或关闭工单。即使现场已通知修复，仍以 PLC 有效解除信号为准。
+**The control room views alarms without manual acknowledgement.** Backend writes alarm occurrence and recovery to the database and, after the commit succeeds, pushes the changes through SignalR. The console queries current alarms and history through REST. On seeing a motor-overheat alarm, control-room staff notify on-site technicians directly. The software does not require clicking an acknowledgement, logging a repair, or closing a work order. Even if the site has already reported a repair, the PLC's valid clearing signal remains authoritative.
 
-**报警字段按项目需要精简。** 只保留能满足故障识别、展示和查询的字段。恢复时间可空时，直接用它筛选未恢复记录，无需另存恢复标志。等中控台确实需要按等级筛选时，再增加报警等级。
+**Trim alarm fields to match project needs.** Keep only fields sufficient for fault identification, display, and querying. If the recovery time is nullable, use it directly to filter unresolved records without storing a separate recovery flag. Add an alarm level only when the console genuinely needs to filter by level.
 
-**业务数据访问归所属模块的 `Repository/`。** 即使只是按编号查询，调用路径也为 `DeviceService → DeviceRepository → SqlSugar`。跨模块查询走提供方公开接口，避免直接引用其他模块的 Repository。根目录的 `Persistence/` 负责共用的数据库基础设施。无需访问数据库的模块不创建仓储文件。
+**Business data access belongs to the owning module's `Repository/`.** Even for lookup by ID alone, the call path is `DeviceService → DeviceRepository → SqlSugar`. Cross-module queries go through the provider's public interfaces; avoid directly referencing another module's Repository. The root-level `Persistence/` handles shared database infrastructure. Modules that do not access the database do not create repository files.
 
-**数据类型按用途分目录。** 以位置模块为例，`Message/` 定义 MQTT 载荷，`Model/` 维护业务状态，`Entity/` 映射数据库表，`Dto/` 定义 REST 请求和响应。对象间的字段转换集中在本模块的 `Mapper/`，按消息、实体和 REST 用途分别组织，普通字段优先由现成组件映射。Service 协调调用，Model 判断是否采纳观测。检查新增数据库审计字段时，REST 响应和 MQTT 载荷应保持原样。只负责采集上报的 Edge 机型无需创建 `Entity/` 和 `Dto/`。
+**Group data types into directories by purpose.** Taking the position module as an example, `Message/` defines MQTT payloads, `Model/` maintains business state, `Entity/` maps database tables, and `Dto/` defines REST requests and responses. Field conversion between objects is concentrated in the module's `Mapper/`, organized separately for message, entity, and REST purposes; ordinary fields are preferably mapped by an existing component. Service coordinates calls, and Model decides whether to accept an observation. When checking newly added database audit fields, REST responses and MQTT payloads should remain unchanged. Edge machine types that only collect and report do not need to create `Entity/` and `Dto/`.
 
-**业务常量按职责分文件。** Backend 和 Edge 在所属模块的 `Constant/` 下按“模块名 + 职责 + Constant”命名。刮板机的报警常量放入 `ScraperAlarmConstant.cs`，状态常量放入 `ScraperStateConstant.cs`。只有报警常量时只建前一个文件。检查改变报警常量时是否需要改动无关的状态定义。可调参数、协议码和对外契约各随其归属维护。
+**Put business constants in separate files by responsibility.** Backend and Edge place them under the owning module's `Constant/`, named "module name + responsibility + Constant". Put scraper alarm constants in `ScraperAlarmConstant.cs` and state constants in `ScraperStateConstant.cs`. If only alarm constants exist, create only the first file. Check whether changing an alarm constant requires touching unrelated state definitions. Maintain tunable parameters, protocol codes, and external contracts together with their respective owners.
 
-**扩展方法与工具类按用途选择。** 先查标准库、已有组件和可用包。确需补充跨模块通用能力时，围绕单个类型且适合点号调用的扩展放在 `Extension/`，多个输入地位相同的计算放在 `Utils/`。设备规则和协议解析留在所属模块。
+**Choose extension methods or utility classes according to purpose.** First check the standard library, existing components, and available packages. When genuinely adding a cross-module general capability, extensions on a single type that suit dot notation go in `Extension/`, while calculations with multiple inputs of equal standing go in `Utils/`. Keep device rules and protocol parsing in the owning module.
 
-**通用工具默认一个工具一个文件。** Backend 和 Edge 各自在本端根目录的 `Utils/` 放跨模块复用、与业务无关的计算或技术辅助代码，不套 `Common/`。需要统一日志辅助时，直接用 `Utils/LogUtils.cs`，与其他工具文件并列，不为单个文件建 `Logging/`。业务模块决定记录什么，宿主负责日志输出。只有多个独立类确实需要分组时才增设子目录。
+**By default, put each general utility in its own file.** Backend and Edge each place cross-module reusable, business-independent calculations or technical helper code in their own root `Utils/`, not `Common/`. When unified logging helpers are needed, use `Utils/LogUtils.cs` directly alongside the other utility files; do not create `Logging/` for a single file. Business modules decide what is logged, and the host handles log output. Add subdirectories only when multiple independent classes genuinely need grouping.
 
-**Edge 按设备变化点组合，不照搬后端分层。** 例如检查只有两个文件的刮板机模块，应看到 `Scraper/Model/ScraperState.cs` 和 `Scraper/Service/ScraperStateService.cs`，不应看到两个文件直接放在 `Scraper/` 下或空的 `Rule/`。PLC 点表、字段编解码、单位换算与握手映射由各机型的 `Protocol/` 按版本维护。点表倍率归对应协议版本，不归机型常量或两端共享工具。若换点表但解码后仍是同一物理值，Backend 不应跟着改。
+**Compose Edge by device variation points; do not copy the backend layering.** For example, inspecting a scraper module with only two files should show `Scraper/Model/ScraperState.cs` and `Scraper/Service/ScraperStateService.cs`, not both files directly under `Scraper/` or an empty `Rule/`. Each machine type's `Protocol/` maintains PLC point tables, field encoding and decoding, unit conversion, and handshake mapping by version. Point-table scale factors belong to the corresponding protocol version, not machine-type constants or shared utilities on both sides. If the point table changes but the decoded value remains the same physical value, Backend should not change.
 
-## 按触发方式划分后台任务
+## Classify background tasks by trigger
 
-Edge 每到上报时刻读取一份完整快照，包含约定的全部状态字段。无需维护上一份发送副本、逐字段比对或另建变化上报通道。命令回执和协议要求独立传递的报警沿用各自契约。
+At each reporting time, Edge reads one complete snapshot containing all agreed state fields. There is no need to maintain a copy of the previous send, compare field by field, or create a separate change-reporting channel. Command receipts and alarms that the protocol requires to be delivered independently follow their own contracts.
 
-周期采集、周期上报和定时归档各有独立周期时，分别由 Worker 触发。通信组件负责接收与心跳，业务状态变化按需通知独立消费者。仅当两步总在同一次触发中顺序完成且允许相互等待时，才共用一个执行循环。例如周期上报受网络延迟影响时，采集应能独立推进。
+When periodic collection, periodic reporting, and timed archiving each have independent periods, each is triggered by its own Worker. Communication components handle receiving and heartbeats; business state changes notify independent consumers as needed. Share one execution loop only when two steps always complete sequentially within the same trigger and are allowed to wait for each other. For example, when periodic reporting is affected by network latency, collection should be able to proceed independently.
 
-## 数据库只用逻辑关联
+## Database uses logical relationships only
 
-团队硬性约定：所有表一律不建物理外键，不依赖数据库级联更新或删除。普通业务表和时序表均无例外。用明确的关联字段表达关系，由 Service 通过 Repository 维护引用完整性。主键、唯一约束和索引仍按需使用。
+This is a firm team convention: no table uses physical foreign keys, and no code relies on database-level cascading updates or deletes. There are no exceptions for ordinary business tables or time-series tables. Express relationships through explicit reference fields, and have Services maintain referential integrity through Repositories. Primary keys, unique constraints, and indexes are still used as needed.
 
-## 按业务划分模块，按对象职责选择继承或组合
+## Divide modules by business; choose inheritance or composition by object responsibility
 
-**Model 判断自身状态，Service 负责向外的业务。** 例如 `ScraperMachine.IsStateNormal()` 只回答本机状态是否正常，不主动查询料堆、仓库或数据库。`ReclaimService` 调用各对象的判断，结合仓库占用等条件评估本次能否取料。本机正常不等于获准启动。复杂计算可按需提取纯规则，但不把跨对象协调交给 Rule。
+**Model judges its own state; Service handles outward-facing business.** For example, `ScraperMachine.IsStateNormal()` only answers whether its own state is normal and does not actively query stockpiles, warehouses, or the database. `ReclaimService` calls each object's judgment and combines it with conditions such as warehouse occupancy to evaluate whether this reclaim can proceed. The machine being normal does not mean it is allowed to start. Extract complex computations into pure rules as needed, but do not give cross-object coordination to Rule.
 
-Backend 和 Edge 都适用。Backend 优先按设备、任务、报警等业务划分模块。新增机型的专属行为可以留在模块内的子类，不因增加机型就新建一级模块。只有形成独立业务职责时才考虑拆分。
+Applies to both Backend and Edge. Backend prioritizes dividing modules by business such as devices, tasks, and alarms. Behavior specific to a new machine type can stay in subclasses within the module; do not create a top-level module just because a machine type is added. Consider splitting only when it forms an independent business responsibility.
 
-当多种对象确实属于同一类、遵守共同规则且能在同一调用处互换时，用 `Base` 前缀的基类维护共性，子类实现差异。例如 `BaseMachineTask` 维护通用生命周期，`ReclaimTask` 与 `StackingTask` 分别判断各自的完成条件。仅共享工具或通信能力时用组合，不为每个模块预建基类。
+When multiple object types genuinely belong to the same class, obey common rules, and are interchangeable at the same call site, use a `Base`-prefixed base class for commonality and let subclasses implement differences. For example, `BaseMachineTask` maintains the common lifecycle, while `ReclaimTask` and `StackingTask` each determine their own completion conditions. When only utilities or communication capabilities are shared, use composition and do not prebuild a base class for each module.
 
-**基类默认声明为 `abstract`，只保留所有子类都需要且含义一致的最小能力。** 先看实际调用方和子类，只有部分子类使用的属性和方法留在子类；局部共用的能力优先通过组合复用。例如链速只属于刮板机，不让其他机型继承一个永远不用的链速属性。若没有稳定的共同规则，不建基类。
+**Declare base classes as `abstract` by default, keeping only the minimum capabilities that all subclasses need and that have consistent meaning.** Look at actual callers and subclasses first; keep properties and methods used by only some subclasses in those subclasses, and prefer reusing locally shared capabilities through composition. For example, chain speed belongs only to the scraper; do not make other machine types inherit a chain-speed property they will never use. Without stable common rules, do not create a base class.
 
-**自定义类默认只允许一层继承**：具体类直接继承基类，例如 `BaseMachine → ScraperMachine`。不为轨道行走等局部能力插入中间基类；多种机型确需复用时，组合独立组件。此限制针对团队自定义的类层次，不计框架自身的继承链。
+**Custom class hierarchies are limited to one level of inheritance by default**: a concrete class inherits directly from a base class, for example `BaseMachine → ScraperMachine`. Do not insert intermediate base classes for local capabilities such as track travel; when multiple machine types genuinely need reuse, compose independent components. This restriction applies to custom team class hierarchies and does not count framework inheritance chains.
 
-同一模块内职责相同的基类与子类放在同一目录，各用同名文件，不单设 `Base/`。例如 `BaseMachine` 和 `ScraperMachine` 都放在 `Device/Model/`。
+Put base classes and subclasses with the same responsibility in the same module into the same directory, each in a file of the same name; do not create a separate `Base/`. For example, `BaseMachine` and `ScraperMachine` both go in `Device/Model/`.
 
-## 多机型默认用接口与组合复用能力
+## Use interfaces and composition to reuse capabilities across machine types by default
 
-`Machines/Interface/IMachine.cs` 只声明公共调用方确实需要、所有机型都能履行的能力。各机型分别实现接口，通过构造函数引入可复用的组件，各自持有状态。默认不建 `BaseMachine`。只有多种机型长期遵守同一套固定流程，且组合已造成明显重复时，再评估抽象基类。
+`Machines/Interface/IMachine.cs` declares only capabilities that common callers genuinely need and that all machine types can fulfill. Each machine type implements the interface, imports reusable components through its constructor, and holds its own state. Do not create a `BaseMachine` by default. Evaluate an abstract base class only when multiple machine types have long followed the same fixed workflow and composition has already caused significant duplication.
 
-验证时给装船机增加臂架观测，检查刮板机、抛料机和公共采集循环都无需增加空方法或机型分支。
+During verification, add boom observation to the ship loader and confirm that the scraper, discharger, and shared collection loop do not need any added empty methods or machine-type branches.
 
-## 一台机器的实时状态由谁维护
+## Who maintains a machine's real-time state
 
-每台机器在自己的 Edge 实例内由一个 Machine 对象维护实时业务状态。以刮板机为例，`ScraperMachine` 持有 `ScraperState`，接收观测后统一更新位置、速度和质量。上报、报警等消费者通过公开接口获取只读快照。避免各模块写全局静态字段或另设可写缓存，造成同一台设备出现两份相互冲突的状态。
+Each machine's real-time business state is maintained by one Machine object inside its own Edge instance. For example, `ScraperMachine` holds `ScraperState`; after receiving observations, it updates position, speed, and quality together. Consumers such as reporting and alarms obtain a read-only snapshot through a public interface. Avoid modules writing global static fields or maintaining another writable cache, which would give the same device two conflicting states.
 
-**Backend 每个进程使用一个单例 `MachineManager`**，由设备模块按设备标识统一管理各机型实例，对其他模块只提供当前内存版本的只读快照。不按机型分别维护集合，也不在 `DeviceService` 中另存一份。设备台账增删改查和业务协调仍归 Service，通信连接状态仍归通信服务。
+**Each Backend process uses one singleton `MachineManager`**, and the device module manages instances of all machine types by device ID, exposing only a read-only snapshot of the current in-memory version to other modules. Do not maintain a collection separately per machine type, and do not store another copy in `DeviceService`. Device registry CRUD and business coordination still belong to Services, and communication connection state still belongs to the communication service.
 
-**Backend 启动时按台账一次性创建设备实例**，不等首次查询或 Edge 上报。设备列表可立即展示已登记设备，实时状态初始为“未知，等待上报”。实例存在不代表设备在线或允许作业。
+**At startup, Backend creates device instances once from the device registry**, without waiting for the first query or an Edge report. The device list can immediately display registered devices, with real-time state initially "Unknown, awaiting report." The existence of an instance does not mean the device is online or allowed to operate.
 
-运行期间新增设备只保存台账，重启 Backend 后才加入运行设备集合。台账保存成功不代表设备已接入。默认不做热加载、手动刷新或自动重启。
+Devices added at runtime are saved only to the device registry and join the running device set after Backend restarts. A successful device registry save does not mean the device has been onboarded. Do not implement hot reload, manual refresh, or automatic restart by default.
 
-普通设备实时状态默认只放内存，不建当前状态表。历史默认不保存，只有项目明确提出曲线、追溯或分析需求时，才为具体设备属性增加历史记录，不按上报频率自动落库。重启后如有需要，可查询已有历史中最近的可信值，标明原采样时间；无记录则显示未知。历史不能代替当前反馈，只有新鲜、有效且来源匹配的观测才能恢复实时标记。
+Ordinary devices' real-time state is kept in memory only by default; there is no current-state table. History is not saved by default; add history for specific device properties only when the project explicitly requires trends, traceability, or analysis, and do not automatically persist based on reporting frequency. After a restart, if needed, query the most recent trusted value in existing history and state its original sampling time; if there is no record, show unknown. History cannot replace current feedback; only fresh, valid, source-matching observations can restore the real-time marker.
 
-### 重启后按数据类型恢复
+### Restore by data type after restart
 
-| 数据 | 重启后如何处理 |
+| Data | How to handle it after restart |
 | --- | --- |
-| 实时设备状态 | Edge 等待 PLC 新观测，Backend 等待 Edge 有效上报。旧值带原采样时间显示为“上次记录”，心跳不能恢复实时标记。 |
-| 历史记录 | Backend 按需查库，保留原时间和质量。查询历史无需等待设备上线，也无需启动时加载全部历史。 |
-| 未完成任务 | Backend 读取任务、当前步骤及资源占用，先核对现场进度。恢复任务记录不会触发自动续跑。 |
-| 未确认命令 | 保留最后有证据的阶段，按设备、命令和原会话核对。证据不足时保留占用，不自动重发或改派。 |
+| Real-time device state | Edge waits for new PLC observations, and Backend waits for a valid Edge report. Display old values with their original sampling time as "last record"; a heartbeat cannot restore the real-time marker. |
+| Historical records | Backend queries the database as needed, preserving original time and quality. Querying history does not require waiting for the device to come online or loading all history at startup. |
+| Unfinished tasks | Backend reads the task, current step, and resource occupancy, and first reconciles on-site progress. Restoring a task record does not trigger automatic resumption. |
+| Unconfirmed commands | Retain the last stage for which there is evidence, and reconcile by device, command, and original session. If evidence is insufficient, retain occupancy; do not automatically retransmit or reassign. |
 
-只做采集展示的项目用前两行即可。启用控制时，核对期间阻止受影响的新启动，保留监测和授权停止路径。
+Projects that only collect and display data need the first two rows. When enabling control, block affected new starts during reconciliation while retaining monitoring and authorized stop paths.
 
-## 先画对象如何协作
+## First draw how objects collaborate
 
-业务 Model 可以根据自身数据做判断并维护状态。Service 安排调用顺序，通过适配器读写数据库或收发消息。以显示设备位置为例，先确定谁能改变哪项事实，再决定文件名。
+A business Model can make judgments based on its own data and maintain state. A Service arranges call order and reads or writes the database or sends and receives messages through adapters. Taking the display of device position as an example, first determine who can change which fact, and then decide the file names.
 
-1. Edge 的 Driver 读取原始数据，Protocol 按点表版本解码成带单位的观测。机型对象解释该观测在本机的业务含义，采集循环只调用已装配的对象。
-2. Backend 通过 `MachineManager` 定位设备。`DevicePosition` 通过 `Observe` 判断位置更新，采纳后由 `MachineManager` 发布内存新版本，不等待历史写入。API、定时器和消息回调不直接改设备属性。
-3. REST 提供当前快照，SignalR 推送后续变化。两者共用只读视图与版本规则。若需要调度，由调度对象判断这份快照是否满足本次任务要求。驱动与数据库实现在启动处装配。简单的无状态换算可以保留为函数。
+1. Edge's Driver reads raw data, and Protocol decodes it into observations with units according to the point table version. The machine-type object interprets the observation's business meaning for this machine; the collection loop calls only assembled objects.
+2. Backend locates the device through `MachineManager`. `DevicePosition` evaluates the position update through `Observe`; once accepted, `MachineManager` publishes the new in-memory version without waiting for a history write. APIs, timers, and message callbacks do not modify device properties directly.
+3. REST serves the current snapshot, and SignalR pushes subsequent changes. Both share the read-only view and version rules. If scheduling is needed, the scheduling object judges whether the snapshot meets this task's requirements. Drivers and database implementations are assembled at startup. Simple stateless conversions can remain functions.
 
-不要让 Dispatch 直接改位置表或自己解码设备帧。同一进程内直接调用查询方法即可，已有跨进程边界时再定义消息或 API。用两次变化验证分工：改报文字节序时调度测试不变，改调度允许的数据年龄时驱动测试不变。
+Do not let Dispatch modify the position table directly or decode device frames itself. Within the same process, calling a query method directly is enough; define a message or API only when a cross-process boundary already exists. Verify the division with two changes: changing message byte order leaves scheduling tests unchanged, and changing the data age allowed by scheduling leaves driver tests unchanged.
 
-Backend 内部先按模块组织，出现独立发布或隔离需求时再拆分后端服务。默认由 Backend 统一维护 PostgreSQL 普通表和 TimescaleDB 超表，Edge 不直连业务库。普通表保存台账、任务、命令、占用和报警等必要业务记录，超表按需保存观测历史；以设备数 × 每秒保存样本数 × 单条字节 × 保留秒数估算，再实测峰值和索引。有多站分析需求再增加中心汇聚。
+Backend is organized internally by module first; split backend services only when independent deployment or isolation requirements arise. By default, Backend uniformly maintains PostgreSQL ordinary tables and TimescaleDB hypertables, and Edge does not connect directly to the business database. Ordinary tables store necessary business records such as the device registry, tasks, commands, occupancy, and alarms; hypertables store observation history as needed. Estimate using device count × samples stored per second × bytes per record × retention seconds, then measure peaks and indexes. Add central aggregation when multi-site analysis is required.
 
-## 用需求变化检查目录边界
+## Check directory boundaries with requirement changes
 
-| 需求 | 预计改动 | 应保持不变 |
+| Requirement | Expected change | Should remain unchanged |
 |---|---|---|
-| 加一台同型号刮板机 | 新实例的台账、绑定与配置 | Edge 发布包和原实例的状态 |
-| 新增装船机，沿用现有协议和观测契约 | Edge/Machines/ShipLoader、启动映射和对应测试 | 公共采集循环、已有机型、Backend 查询 |
-| 更换报文字节序，物理含义不变 | `Edge/Machines/<机型>/Protocol/` 中对应的解码器和样本测试 | 机型业务、调度判断 |
-| 更换底层 PLC 通信库 | Edge/Communication/Tcp 和启动注册 | 点表、机型规则与 MQTT 消息 |
-| 更换 MQTT 客户端库 | 对应端的 Communication/Mqtt 和启动注册 | 机型、PLC 点表、消息语义 |
-| 只收紧调度允许的位置年龄 | Dispatch 的资格规则或任务参数及边界测试 | Positions 的可信值、看板快照、Edge 解码 |
-| 增加只读看板 | 复用已有快照与推送契约 | 位置质量规则和写入入口 |
+| Add a same-model scraper | Registry entry, binding, and configuration for the new instance | Edge release package and state of existing instances |
+| Add a ship loader that reuses the existing protocol and observation contract | Edge/Machines/ShipLoader, startup mapping, and corresponding tests | Shared collection loop, existing machine types, and Backend queries |
+| Change message byte order without changing physical meaning | The corresponding decoder and sample tests under `Edge/Machines/<MachineType>/Protocol/` | Machine-type business logic and scheduling decisions |
+| Replace the underlying PLC communication library | Edge/Communication/Tcp and startup registration | Point tables, machine-type rules, and MQTT messages |
+| Replace the MQTT client library | Communication/Mqtt on the corresponding side and startup registration | Machine types, PLC point tables, and message semantics |
+| Only tighten the position age allowed by scheduling | Dispatch eligibility rules or task parameters and boundary tests | Positions' trusted values, dashboard snapshot, and Edge decoding |
+| Add a read-only dashboard | Reuse the existing snapshot and push contract | Position quality rules and write entry points |
 
-若改动超出预期，先定位新增的依赖或契约变化，再用[十条核心架构原则](principles.md)判断是否需要调整职责。
+If a change exceeds expectations, first locate the newly introduced dependency or contract change, then use the [ten core architecture principles](principles.md) to decide whether responsibilities need to be adjusted.

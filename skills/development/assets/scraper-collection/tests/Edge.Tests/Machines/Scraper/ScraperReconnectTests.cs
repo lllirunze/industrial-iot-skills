@@ -10,7 +10,7 @@ using Xunit;
 
 namespace Edge.Tests.Machines.Scraper;
 
-/// <summary>通过内存流模拟断线恢复和宿主取消。</summary>
+/// <summary>Simulates disconnect recovery and host cancellation through in-memory streams.</summary>
 public sealed class ScraperReconnectTests
 {
     private readonly TcpConfig _config = new ConfigurationBuilder()
@@ -19,8 +19,11 @@ public sealed class ScraperReconnectTests
         .Build().GetRequiredSection("Tcp").Get<TcpConfig>()!;
     private readonly TestLog _log = new();
 
-    /// <summary>验证断线后丢弃残帧，直到新会话收到完整报文才恢复链速有效性。</summary>
-    /// <returns>完成断线回放、重连及新观测断言的任务。</returns>
+    /// <summary>
+    /// Verifies that a partial frame is discarded after a disconnect and chain-speed validity
+    /// returns only after the new session receives a complete frame.
+    /// </summary>
+    /// <returns>A task that completes the disconnect replay, reconnect, and new-observation assertions.</returns>
     [Fact]
     public async Task Collection_DiscardsPartialFrameAndWaitsForFreshSpeed()
     {
@@ -28,7 +31,8 @@ public sealed class ScraperReconnectTests
         var service = new TcpConnectionService(_config, _log);
         using var stop = new CancellationTokenSource(TimeSpan.FromSeconds(15));
 
-        // 旧连接读完一帧后，只收到下一帧的第一个字节就断开。
+        // After reading one frame, the old connection receives only the first byte of the next frame
+        // before disconnecting.
         using (var old = new MemoryStream([0x00, 0x50, 0xFF]))
         {
             await Collect(old);
@@ -52,8 +56,8 @@ public sealed class ScraperReconnectTests
         await using var next = await service.Reconnect(Connect, stop.Token);
         Assert.Equal(3, attempts);
         Assert.True(elapsed.Elapsed >= TimeSpan.FromSeconds(2 * _config.ReconnectIntervalSeconds - 0.1));
-        Assert.Contains(_log.Messages, msg => msg.StartsWith("等待恢复"));
-        Assert.Single(_log.Messages, msg => msg.StartsWith("TCP 连接已恢复"));
+        Assert.Contains(_log.Messages, msg => msg.StartsWith("Waiting to recover"));
+        Assert.Single(_log.Messages, msg => msg.StartsWith("TCP connection restored"));
         Assert.False(machine.GetSnapshot().HasValidSpeed);
         Assert.Equal(0.8m, machine.GetSnapshot().ChainSpeedMps);
 
@@ -70,8 +74,8 @@ public sealed class ScraperReconnectTests
         }
     }
 
-    /// <summary>验证宿主关闭时停止重试且不记录连接恢复。</summary>
-    /// <returns>完成取消等待和重试次数断言的任务。</returns>
+    /// <summary>Verifies that host shutdown stops retries and does not log connection recovery.</summary>
+    /// <returns>A task that completes the cancellation, waiting, and retry-count assertions.</returns>
     [Fact]
     public async Task Shutdown_CancelsRetryDelay()
     {
@@ -87,29 +91,29 @@ public sealed class ScraperReconnectTests
         stop.Cancel();
         await Assert.ThrowsAnyAsync<OperationCanceledException>(() => recovery);
         Assert.Equal(1, attempts);
-        Assert.DoesNotContain(_log.Messages, msg => msg.StartsWith("TCP 连接已恢复"));
+        Assert.DoesNotContain(_log.Messages, msg => msg.StartsWith("TCP connection restored"));
     }
 
-    /// <summary>收集重连日志，供离线断言检查。</summary>
+    /// <summary>Collects reconnect logs for offline assertions.</summary>
     private sealed class TestLog : ILogger<TcpConnectionService>
     {
         public ConcurrentQueue<string> Messages { get; } = new();
-        /// <summary>测试日志不维护作用域，返回 null。</summary>
-        /// <typeparam name="TState">作用域状态类型。</typeparam>
-        /// <param name="state">调用者提供的作用域状态。</param>
-        /// <returns>始终为 null。</returns>
+        /// <summary>Test logging keeps no scopes and returns null.</summary>
+        /// <typeparam name="TState">Type of the scope state.</typeparam>
+        /// <param name="state">Scope state supplied by the caller.</param>
+        /// <returns>Always null.</returns>
         public IDisposable? BeginScope<TState>(TState state) where TState : notnull => null;
-        /// <summary>接收所有级别的测试日志。</summary>
-        /// <param name="level">待检查的日志级别。</param>
-        /// <returns>所有级别均返回 true。</returns>
+        /// <summary>Accepts test log entries at every level.</summary>
+        /// <param name="level">Log level to check.</param>
+        /// <returns>True for every level.</returns>
         public bool IsEnabled(LogLevel level) => true;
-        /// <summary>将格式化后的消息按到达顺序放入测试队列。</summary>
-        /// <typeparam name="TState">日志状态类型。</typeparam>
-        /// <param name="level">本条日志的级别。</param>
-        /// <param name="id">本条日志的事件标识。</param>
-        /// <param name="state">待格式化的日志状态。</param>
-        /// <param name="error">关联异常，无异常时为 null。</param>
-        /// <param name="formatter">将状态和异常转换为断言文本的委托。</param>
+        /// <summary>Enqueues the formatted message in arrival order for test assertions.</summary>
+        /// <typeparam name="TState">Type of the log state.</typeparam>
+        /// <param name="level">Level of this log entry.</param>
+        /// <param name="id">Event ID of this log entry.</param>
+        /// <param name="state">Log state to format.</param>
+        /// <param name="error">Associated exception, or null when there is none.</param>
+        /// <param name="formatter">Delegate that converts the state and exception into assertion text.</param>
         public void Log<TState>(LogLevel level, EventId id, TState state, Exception? error,
             Func<TState, Exception?, string> formatter) => Messages.Enqueue(formatter(state, error));
     }

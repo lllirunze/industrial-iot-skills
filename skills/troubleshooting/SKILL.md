@@ -1,21 +1,21 @@
 ---
 name: troubleshooting
-description: 只读定位已发生的工业 IoT 与数字孪生故障，沿日志、MQTT、TCP、PLC 反馈和存储记录查明最后确认环节。用于设备未动作、重复执行、状态冲突或积压，不代替预防性评审或实施修复。
+description: Read-only localization of industrial IoT and digital twin incidents that have already occurred, tracing logs, MQTT, TCP, PLC feedback, and storage records to determine the last confirmed link. Use for equipment that did not act, duplicate execution, state conflicts, or backlog; does not replace preventive review or implementing fixes.
 ---
 
-# 故障定位与证据交接
+# Fault Localization and Evidence Handover
 
-问“昨天重连后为何动了两次”时查实际事件；问“会不会重复”属于预防性验证。已明确原因且只要求改代码时，不另开调查。定位后交付复现条件和修复任务，不自行变更行为。
+When asked "why did it move twice after reconnecting yesterday", investigate the actual events; asking "could it happen twice" is preventive verification. Once the cause is clear and only a code change is requested, do not start another investigation. After localization, deliver the reproduction conditions and a fix task; do not change behavior yourself.
 
-**机械安全边界**：先确认现场安全和调查授权。若设备仍在异常运动、控制权冲突或风险不明，停止技术试探，立即交授权人员按现场安全规程处置。普通软件停止不能替代安全急停。仅分析获准的只读资料，不连生产库、消息代理或真实 PLC，不重发、不复位、不改库、不改生产配置、不绕过联锁。
+**Mechanical safety boundary**: First confirm on-site safety and investigation authorization. If equipment is still moving abnormally, control ownership is in conflict, or the risk is unclear, stop technical probing and immediately hand over to authorized personnel to handle it per on-site safety procedures. A normal software stop cannot replace a safety emergency stop. Analyze only approved read-only material; do not connect to production databases, brokers, or real PLCs; do not retransmit, reset, modify the database, modify production configuration, or bypass interlocks.
 
-1. 收集时间窗与时区、站点 / 仓 / 设备、任务号或命令号、版本、日志、帧和现场观察。先用现有证据，缺项留空；默认不向用户提问，把缺项列为下一项最小取证需求，由用户带回结果；只有涉及现场安全、调查授权或停止条件等判断时才问。
-2. **正向优先**：用同版本正常记录或契约画出预期路径，不为取样触发新动作。按关联号还原本次事实，找出最后已确认与下一处未确认，标记中间缺口。没有日志不等于没有发生。
-3. 按问题只读所需专题：
-   - 时间错位、关联不清或证据矛盾：[时间线与证伪](references/methodology/timeline.md)
-   - 已发送未动作、重连重复：[通信与反馈](references/communication/trace.md)
-   - 页面、数据库、库存或占用不一致，或失联后意外续作：[数据与状态](references/data-and-state/reconcile.md)。安全优先，区分当前动作收尾、原任务终态与机械停稳；中断任务不续作，核实安全后由中控人员手动新建剩余任务。
-   - 延迟、积压、资源耗尽或缺日志：[运行时调查](references/runtime/backlog.md)
-4. 回答先给结论边界：最后确认到哪、第一处未确认；将已确认事实与未验证假设分开，按证据与影响排序假设，给出支持、反证、下一项最小只读检查、停止和恢复条件。**分期加固**：先交代当前风险、未知项与核对责任；根因确认后再列修复、回归和长期观测改进。仅当用户要求留档或事件复杂、需要完整清单与复盘时，才使用[故障记录、取证清单与复盘](assets/templates/incident.md)模板，默认在回答中交接。
+1. Collect the time window and time zone, site / warehouse / device, task number or command number, versions, logs, frames, and on-site observations. Use existing evidence first and leave missing items blank; by default do not ask the user questions—list missing items as the next minimal evidence request for the user to bring back; ask only when the judgment concerns on-site safety, investigation authorization, or stop conditions.
+2. **Positive path first**: Use normal records or the contract for the same version to sketch the expected path; do not trigger new actions just to sample. Reconstruct the facts of this event by correlation ID, identify the last confirmed point and the next unconfirmed point, and mark the gaps in between. Absence of a log does not mean it did not happen.
+3. Read only the topics needed for the question:
+   - Time misalignment, unclear correlation, or contradictory evidence: [Timeline and falsification](references/methodology/timeline.md)
+   - Sent but not acted on, duplicates after reconnection: [Communication and feedback](references/communication/trace.md)
+   - UI, database, inventory, or occupancy inconsistencies, or unexpected resumption after disconnection: [Data and state](references/data-and-state/reconcile.md). Safety first: distinguish completion of the current action, the original task's terminal state, and the machine coming to a full stop; interrupted tasks do not resume, and after confirming safety, control-room personnel manually create a new task for the remainder.
+   - Latency, backlog, resource exhaustion, or missing logs: [Runtime investigation](references/runtime/backlog.md)
+4. Start the answer with the conclusion boundary: how far things are confirmed and where the first unconfirmed point lies; separate confirmed facts from unverified hypotheses, order hypotheses by evidence and impact, and give supporting evidence, counter-evidence, the next minimal read-only check, and stop and recovery conditions. **Staged hardening**: first state current risks, unknowns, and reconciliation ownership; once the root cause is confirmed, then list fixes, regression, and longer-term observation improvements. Use the [incident record, evidence checklist, and retrospective](assets/templates/incident.md) template only when the user requests a record or when the incident is complex and needs a full checklist and retrospective; otherwise hand over in the answer.
 
-**虚构事件**：站点 A 的 S1、D1 同仓，D2 异仓。T37/C42 后台入队，D1 本机写入完成，等待动作号 17，只有回显 16。最后确认到 D1 本机写入，PLC 是否接受 17 尚未确认；不能断言 PLC 已执行或没有收到。先核对同会话完整回显、质量与动作号映射，再请电气人员核对 PLC 诊断。不得试发、释放占用或改派 D2。
+**Fictitious incident**: At site A, S1 and D1 share a warehouse, while D2 is in another warehouse. T37/C42 is queued by the backend; D1 completes its local write and waits for action number 17, but only echo 16 appears. The last confirmed point is D1's local write; whether the PLC accepted 17 is not yet confirmed; do not assert that the PLC executed it or did not receive it. First check the complete echo, quality, and action-number mapping for the same session, then ask electrical personnel to check the PLC diagnostics. Do not test-send, release occupancy, or reassign D2.

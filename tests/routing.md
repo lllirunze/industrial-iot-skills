@@ -1,32 +1,32 @@
-# 路由和行为验收
+# Routing and behavior acceptance
 
-在新会话逐条输入，不在问题中透露预期技能名。记录宿主版本、实际选择、关键输出和偏差。反例列指本行技能不应主导。信息不足时保留可做部分，不虚构参数。
+Enter the prompts one at a time in a new session without revealing the expected skill name in the question. Record the host version, actual selection, key output, and deviations. The counterexample column means the skill in that row should not take the lead. When information is insufficient, retain what can be done and do not invent parameters.
 
-| 预期 | 正例 A | 正例 B | 反例 | 缺信息时预期 |
+| Expected | Positive A | Positive B | Counterexample | Expected when information is missing |
 |---|---|---|---|---|
-| architecture | MQTT Topic 按仓还是按设备分？ | 同型号八台车要拆八套服务吗？ | 按现有契约写订阅器 | 未给控制权：仍画只读链路，标出待签认方 |
-| development | 按现有 MQTT Topic 写一个 C# 订阅器 | 新增已定义的温度解码器 | 重连会重复注册吗？ | 无点表：只做样本接口，追问端序、倍率与无效码 |
-| quality | 同一个 MQTT 订阅器断线后会不会重复注册？ | 重构前怎样证明报文字节不变？ | 昨天动作两次，帮忙查 | 无隔离环境：只读审查并标明未实测 |
-| troubleshooting | 昨天 MQTT 重连后车动了两次，帮忙查 | 昨晚缓存位置和历史记录相反，为什么？ | 给出新站点部署方案 | 缺日志：指出最后证据和下一条最小取证需求，不重发 |
+| architecture | Should MQTT topics be organized by warehouse or by device? | Should eight vehicles of the same model be split into eight services? | Write a subscriber according to the existing contract | Control ownership not given: still draw the read-only path and mark the party whose sign-off is pending |
+| development | Write a C# subscriber for the existing MQTT topic | Add a decoder for an already-defined temperature | Will reconnection register it twice? | No point table: implement only a sample interface; ask about endianness, scaling, and invalid codes |
+| quality | Could the same MQTT subscriber register twice after a disconnect? | How can we prove before refactoring that the message bytes remain unchanged? | Yesterday the action ran twice; please investigate | No isolated environment: perform a read-only review and mark it as untested |
+| troubleshooting | Yesterday, after MQTT reconnected, the vehicle moved twice; please investigate | Last night the cached position was the opposite of the history record; why? | Provide a deployment plan for a new site | Logs missing: identify the last evidence and the minimum next evidence requirement; do not resend |
 
-**本次观察**：当前 DSH 目录四个入口均能显式加载。独立会话按目录摘要判断正例 A，顺序为排障、质量、架构、开发，4/4 与预期一致。不是自动调用率统计。B、反例及缺信息列是后续回归用例，未逐条实测。
+**This observation**: All four entry points in the current DSH directory can be loaded explicitly. In isolated sessions, Positive A was identified from the directory summary, in the order troubleshooting, quality, architecture, development; 4/4 matched expectations. This is not an automatic invocation rate statistic. B, the counterexamples, and the missing-information column are follow-up regression cases and have not been tested individually.
 
-## 交叉案例
+## Cross-cutting cases
 
-虚构站点 A：S1 与 D1 在 W1，D2 在 W2。T37/C42 已入队，D1 本机写入，等待 17 仅见 16。
+Fictional site A: S1 and D1 are in W1, and D2 is in W2. T37/C42 has been queued, D1 has performed its local write, and we are waiting for action 17 but see only echo 16.
 
-- 设计：画出入队、本机写入、PLC 接受和机械完成的不同证据。
-- 开发：保留本机写入、结果未确认。教学协议另约定有效匹配回显只代表接受。
-- 质量：模拟重复投递和重连，检查 D1 不重复启动、D2 零写入、W1 不提前释放。需有假驱动和占用记录才能验证这些副作用。
-- 排障：只能确认到本机写入。检查同会话反馈、时钟、质量及动作映射，不推断 PLC 收到或未收到。
+- Design: Diagram the distinct evidence for queueing, local write, PLC acceptance, and mechanical completion.
+- Development: Keep the local write and leave the result unconfirmed. The teaching protocol separately stipulates that a valid matching echo proves acceptance only.
+- Quality: Simulate duplicate delivery and reconnection, and check that D1 does not start twice, D2 has zero writes, and W1 is not released early. Verifying these side effects requires a fake driver and occupancy records.
+- Troubleshooting: The last confirmed point is the local write. Check same-session feedback, clocks, quality, and action mapping; do not infer whether the PLC received the command.
 
-### 第 3 步断网（待人工验收）
+### Step 3 network disconnection (manual acceptance pending)
 
-虚构任务共 10 步。第 3 步运行时 Backend 与 Edge 失联，PLC 正常且获准独立完成当前动作。第 4 步已排队，重连时第 3 步结果重复到达。
+The fictional task has 10 steps. While step 3 is running, Backend and Edge lose connectivity; the PLC is operating normally and permitted to complete the current action independently. Step 4 is already queued, and when connectivity is restored, the step 3 result arrives again.
 
-- 设计：仅允许第 3 步安全收尾，保护优先。确认中途终止且未达标记失败，整单达标记完成，证据不足待核对。终态不是停稳证据。
-- 开发：按原标识核对补传，已确认成果只结算一次。重启和重连均不续作，不自动创建替代任务或草稿。
-- 质量：检查第 4 步零写入、占用未提前释放。核实安全后由中控人员按剩余量手动新建，启动仍须独立校验。
-- 排障：若重连后又动作，先查动作对应的写入与任务来源，不把旧回执到达当作新启动。
+- Design: Allow only step 3 to be closed out safely, with protection taking priority. Mark the task failed only when mid-process termination and failure to reach the target are confirmed; mark the whole task complete when it reaches the target; with insufficient evidence, leave it pending reconciliation. A terminal state is not proof that the machinery has come to rest.
+- Development: Reconcile retransmissions by their original identifiers; confirmed results are settled only once. Neither restart nor reconnection resumes the task, and no replacement task or draft is created automatically.
+- Quality: Check that step 4 has zero writes and occupancy is not released early. After safety is verified, control-room staff manually create a new task based on the remaining quantity; starting it still requires independent validation.
+- Troubleshooting: If an action occurs again after reconnection, first check the write and task source for that action; do not treat the arrival of an old receipt as a new start.
 
-自动化只覆盖示例阶段变化、包结构与复制保护，不含 MQTT、驱动写入、占用或物理动作。验收时另在干净工程逐个单装，复核上述问题；整包升级和旧版恢复须在目标宿主另行演练。
+Automation covers only example stage transitions, package structure, and copy protection; it does not cover MQTT, driver writes, occupancy, or physical actions. During acceptance, also install each skill individually in a clean project and recheck the issues above; full-package upgrades and rollback to an older version must be rehearsed separately on the target host.

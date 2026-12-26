@@ -1,9 +1,9 @@
 namespace Edge.Machines.Interface;
 
-/// <summary>提供离线装配结果的只读描述。</summary>
+/// <summary>Provides a read-only description of the offline assembly result.</summary>
 public interface IMachine
 {
-    /// <summary>返回设备编号、机型名称和协议，供核对装配结果。</summary>
-    /// <returns>包含设备编号、机型和协议的描述文本。</returns>
+    /// <summary>Returns the device ID, machine type name, and protocol for verifying the assembly result.</summary>
+    /// <returns>A description containing the device ID, machine type, and protocol.</returns>
     string Describe();
 }

@@ -1,65 +1,65 @@
-# 十条核心架构原则
+# Ten core architecture principles
 
-这些是团队设计偏好。新建 Backend / Edge、划分模块或调整依赖时，先选一条真实需求，再用相关原则检验设计。已有项目沿用能满足需求的边界，不为统一目录重排旧代码。
+These are team design preferences. When creating a new Backend / Edge, dividing modules, or adjusting dependencies, first choose one real requirement and test the design against the relevant principles. Existing projects retain boundaries that satisfy the requirements; do not rearrange old code just to make directories uniform.
 
-## 先判断哪些能力值得自研
+## First determine which capabilities are worth building in-house
 
-设计通用能力时，先核对项目和标准库，再查内部包源与已有二方件，随后比较第三方组件。结合目标框架、部署环境、许可、维护情况和关键行为选型。内部源不可见时注明尚未核实。能通过配置或局部扩展满足需求时，沿用组件，只实现缺少的业务规则。
+When designing general-purpose capabilities, check the project and the standard library first, then internal package sources and existing second-party packages, and then compare third-party components. Select based on target framework, deployment environment, licensing, maintenance status, and key behavior. If an internal source is not visible, state that it has not yet been verified. When configuration or a local extension meets the need, keep the component and implement only the missing business rules.
 
-例如位置快照转 REST 响应，内部二方件已有清晰的映射方法就直接调用，不因字段少而改为手写，也不再包装一层只做转发的工具类。没有合适组件时可评估 Mapperly。用真实零值与缺测各跑一次，验证组件保留差异。若确实无法兼容，记录失败样本和需要自研的最小范围。
+For example, when converting a position snapshot to a REST response, if an internal second-party package already provides a clear mapping method, call it directly instead of replacing it with hand-written mapping because there are few fields, and do not wrap it in another helper class that only forwards. When no suitable component exists, evaluate Mapperly. Run it once each with a real zero value and a missing value to verify that the component preserves the distinction. If compatibility is genuinely impossible, record the failure sample and the minimum scope requiring an in-house implementation.
 
-## 复用组件时一起考虑部署成本
+## Consider deployment cost when reusing components
 
-团队优先选择能直接引用、满足需求的组件。已有二方件能提供所需能力时，直接使用其公开入口，避免再造一层只转发参数的接口、服务和工具类。检查二方件是否还要求额外部署服务、配置账号或维护数据副本。
+The team prefers components that can be referenced directly and meet the requirement. When an existing second-party package provides the needed capability, use its public entry point directly and avoid rebuilding a layer of interfaces, services, and helper classes that merely forward parameters. Check whether the package also requires additional deployed services, account configuration, or maintenance of data replicas.
 
-例如单实例 Backend 已能在业务模块内读取最新快照，默认不加 Redis。出现多实例共享需求或实测查询延迟超标时，先比较已有数据库和进程内方案。若仍有缺口，再评估新组件的部署、监控、升级、故障恢复与回退成本。用同一批观测对比前后延迟、内存占用和重启恢复结果。
+For example, if a single-instance Backend can already read the latest snapshot from the business module, do not add Redis by default. When a multi-instance sharing requirement appears or measured query latency exceeds the limit, first compare the existing database and in-process approaches. If a gap remains, evaluate the new component's deployment, monitoring, upgrade, failure recovery, and rollback costs. Compare latency, memory usage, and restart-recovery results before and after using the same batch of observations.
 
-## 业务和对象归谁维护
+## Who owns the business and the object
 
-| 原则 | 推荐做法 | 反例与验证 |
+| Principle | Recommended practice | Counterexample and verification |
 |---|---|---|
-| 1. 一个模块只负责一类业务 | Positions 维护位置事实，Dispatch 决定任务能否使用这份位置 | 若调整调度允许的数据年龄要改位置采集，检查规则归属 |
-| 2. 一个业务规则只有一个权威实现 | 同一位置更新规则由 DevicePosition.Observe 维护，所有入口提交观测 | 同一批样本分别从订阅和导入入口进入，结果应一致。检查两个入口有没有各写一套判定 |
-| 3. 一个类尽可能只有一个变化原因 | 机型对象维护业务状态，Protocol 解释点表字段，Driver 负责通信 | 若换字节序和改业务容差都要改同一个类，分开验证解码和业务判断 |
-| 4. 按业务聚合，降低阅读成本 | 位置模型、更新规则和查询放在 Backend/Positions，测试目录与业务对应 | 从一次位置查询追到更新逻辑，避免在多个无关的 Service 和 Helper 中拼接规则 |
+| 1. One module owns only one kind of business | Positions maintains position facts, and Dispatch decides whether a task may use that position | If changing the data age allowed by scheduling requires changing position collection, check rule ownership |
+| 2. One business rule has only one authoritative implementation | One position update rule is maintained by DevicePosition.Observe, and all entry points submit observations | Feed the same batch through the subscription and import entry points separately; the results must match. Check whether the two entry points each implemented their own decision logic |
+| 3. One class should have as few reasons to change as possible | The machine-type object maintains business state, Protocol interprets point table fields, and Driver handles communication | If changing byte order and changing a business tolerance both require modifying the same class, test decoding and business decisions separately |
+| 4. Aggregate by business to reduce reading cost | Put the position model, update rules, and queries in Backend/Positions, with tests matching the business structure | Trace one position query into the update logic; avoid assembling rules across multiple unrelated Services and Helpers |
 
-## 模块如何协作
+## How modules collaborate
 
-| 原则 | 推荐做法 | 反例与验证 |
+| Principle | Recommended practice | Counterexample and verification |
 |---|---|---|
-| 5. 核心业务不直接依赖具体设备协议 | Edge 的 Protocol 将字节转换为带单位的观测，机型对象消费观测 | 用离线样本运行机型规则，应无需厂商 SDK、寄存器地址或连接 |
-| 6. 模块之间通过明确入口交互 | Dispatch 通过 Positions 的查询入口取得只读快照 | 检查调用方是否直接写位置表、修改共享对象或复制解码逻辑 |
-| 7. 禁止循环依赖 | 让用例协调参与者，保持模块引用和构造依赖单向 | 从新增依赖沿引用追踪，若能回到起点，重新分配协调职责。仅把互相调用藏进接口不能消除环 |
+| 5. Core business must not depend directly on a concrete device protocol | Edge's Protocol converts bytes into observations with units, and machine-type objects consume the observations | Run machine-type rules with offline samples; no vendor SDK, register addresses, or connection should be needed |
+| 6. Modules interact through explicit entry points | Dispatch obtains a read-only snapshot through Positions' query entry point | Check whether callers write the position table directly, modify shared objects, or duplicate decoding logic |
+| 7. Circular dependencies are forbidden | Let use cases coordinate participants, keeping module references and constructor dependencies one-way | Follow references from a newly added dependency; if you can return to the starting point, reassign coordination responsibilities. Hiding mutual calls behind interfaces does not remove the cycle |
 
-## 变化时改多少
+## How much changes when something changes
 
-| 原则 | 推荐做法 | 反例与验证 |
+| Principle | Recommended practice | Counterexample and verification |
 |---|---|---|
-| 8. 没有实际需求，不提前创建抽象 | 已有多种机型时提取共同的观测行为。外部 I/O 需要离线替换时也可抽象 | 新接口应能指出当前调用方和具体替换需求，避免每个类都配接口、工厂和基类 |
-| 9. 新增功能尽可能局部修改 | 新增机型时补机型实现、启动映射和样本测试 | 若公共 Worker、订阅回调和后端都要追加同一机型分支，检查装配位置。上报语义改变时需同步调整契约和消费者 |
-| 10. 简单需求允许简单实现 | 固定倍率换算用一个具名函数，跨次观测要保护状态时再交给对象 | 用输入输出样本直接验证换算。若需要先启动整套宿主，检查是否引入了无关依赖 |
+| 8. No abstraction without an actual need | Extract shared observation behavior once multiple machine types exist. Abstraction is also appropriate when external I/O needs an offline substitute | A new interface should identify a current caller and a concrete substitution need; avoid giving every class an interface, factory, and base class |
+| 9. Add features with as little local change as possible | Adding a machine type adds its implementation, startup mapping, and sample tests | If the shared Worker, subscription callback, and backend all need the same added machine-type branch, check the assembly point. When reporting semantics change, adjust the contract and consumers together |
+| 10. Simple needs may have simple implementations | Use one named function for fixed-factor conversion; hand over to an object only when state must be protected across observations | Validate the conversion directly with input/output samples. If the whole host must be started first, check whether unrelated dependencies were introduced |
 
-## 用一个变化检验设计
+## Test a design with one change
 
-团队约定同一进程内的业务模块通过提供方在 `Interface/` 中公开的接口协作。只需查询位置时，`DispatchService` 调用 `Positions` 公开的 `IPositionQuery` 取得只读快照。请求变更时，通过操作接口交给所属模块校验和保存。禁止直接引用对方的内部 Service、可变 Model、缓存或数据表。
+By team convention, business modules in the same process collaborate through interfaces that the provider exposes in `Interface/`. To query a position, `DispatchService` calls the `IPositionQuery` exposed by `Positions` to obtain a read-only snapshot. To request a change, pass the request to the owning module through an operation interface for validation and saving. Do not directly reference another module's internal Service, mutable Model, cache, or data table.
 
-以「位置更新后重新评估待调度任务」为例，比较两种调用关系。
+Take "re-evaluate pending tasks after a position update" as an example and compare two call relationships.
 
 ```text
-存在循环    PositionService → DispatchService → PositionService
-统一协调    PositionUpdateService（位于两个模块之外）
-            ├─ 1. Positions.Interface.IPositionUpdate 提交观测并返回更新结果
-            └─ 2. Dispatch.Interface.IDispatchEvaluation 仅在更新生效时评估任务
+Circular dependency   PositionService → DispatchService → PositionService
+Centralized coordination  PositionUpdateService (outside both modules)
+            ├─ 1. Positions.Interface.IPositionUpdate submits an observation and returns the update result
+            └─ 2. Dispatch.Interface.IDispatchEvaluation evaluates tasks only when the update takes effect
 ```
 
-若 Positions 调用 Dispatch，而 Dispatch 又查询 Positions，两个模块就互相依赖。可以让 Backend 的用例先调用 Positions 接收观测，只有更新生效时才把只读快照传给 Dispatch。两个模块都不需要引用对方的实现。离线输入一次有效更新和一次被拒绝的旧观测，应只触发一次评估。
+If Positions calls Dispatch while Dispatch queries Positions, the two modules depend on each other. Have the Backend use case first call Positions to receive the observation, and pass the read-only snapshot to Dispatch only when the update takes effect. Neither module needs to reference the other's implementation. With offline input consisting of one valid update and one rejected stale observation, only one evaluation should be triggered.
 
-若统计和看板都需要独立响应位置变化，可在内存快照更新后发布 `PositionChanged` 事件。已由协调 Service 触发的同一次评估不再订阅该事件。离线检查新增统计订阅者后，原有评估次数不变。默认使用公开接口和协调 Service。没有独立订阅需求时不预建事件框架，只有明确需要异步缓冲时才考虑有界队列。
+If statistics and dashboards both need to respond independently to position changes, publish a `PositionChanged` event after the in-memory snapshot is updated. The same evaluation already triggered by the coordinating Service must not also subscribe to that event. In an offline check, adding a statistics subscriber must leave the original evaluation count unchanged. Use public interfaces and a coordinating Service by default. Do not prebuild an event framework when there is no independent subscription need; consider a bounded queue only when asynchronous buffering is explicitly required.
 
-**同一队列先进先出。** 团队约定所有已入队消息逐条处理，包括实时观测、历史样本、报警变化、任务结果和命令回执。即使积压，也不合并或跳过中间消息。顺序以各队列实际入队次序为准，设备之间保持隔离。逐条处理包含时效、去重和关联检查，迟到观测不能覆盖新状态，重复回执不能重复推进任务。
+**FIFO within each queue.** By team convention, process every queued message one at a time, including real-time observations, historical samples, alarm changes, task results, and command receipts. Even when there is a backlog, do not merge or skip intermediate messages. Order follows each queue's actual enqueue order, and devices remain isolated from one another. One-at-a-time processing includes freshness, deduplication, and correlation checks: a late observation must not overwrite newer state, and a duplicate receipt must not advance a task twice.
 
-**队列容量统一配置。** 使用有界消费队列时，在实例的外置 `appsettings.json` 用 `Queue.Capacity` 指定每条队列的容量。各队列独立计数，共用同一个容量值。修改后重启受影响的实例生效。
+**Queue capacity is configured uniformly.** When using bounded consumer queues, specify the capacity of each queue with `Queue.Capacity` in the instance's external `appsettings.json`. Each queue counts independently and uses the same capacity value. Restart the affected instance for a change to take effect.
 
-**接收队列满时等待空位。** 实时观测和命令回执的有界消费队列满时，由各自的业务写入方异步等待，保留待写消息，出现空位后继续。等待不能卡住共享收包循环、心跳或授权停止路径。默认不为偶发积压增加中间件。新控制命令的发送仍按准入规则处理，满载时明确拒绝。
+**Wait for space when a receive queue is full.** When a bounded consumer queue for real-time observations or command receipts is full, its respective business writer waits asynchronously, keeping pending writes and continuing when space becomes available. Waiting must not block the shared receive loop, heartbeat, or authorized stop path. Do not add middleware for occasional backlogs by default. Sending a new control command still follows the admission rules and is explicitly rejected when capacity is full.
 
-区分代码依赖和消息流向。Backend 发请求、Edge 回报结果可以共用消息契约，两端无需互相引用业务项目。若只是增加一个只读看板，直接复用查询即可，无需引入上面的协调用例。
+Distinguish code dependencies from message flow. Backend sends a request and Edge reports a result; they can share a message contract without referencing each other's business projects. If you are only adding a read-only dashboard, reuse the query directly; there is no need to introduce the coordination use case above.

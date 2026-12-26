@@ -1,26 +1,26 @@
-# 评审与验收记录（按需选填）
+# Review and Acceptance Record (fill in only as needed)
 
-目标与范围：____　基线 → 候选版本：____　协议 / 配置 / 库版本：____
+Goal and scope: ____   Baseline → candidate version: ____   Protocol / configuration / library versions: ____
 
-行为依据与约束：____　允许差异：____　禁止行为：____　授权与隔离证明：____
+Behavior basis and constraints: ____   Allowed differences: ____   Forbidden behavior: ____   Authorization and isolation evidence: ____
 
-## 评审报告
+## Review Report
 
-| 优先级与位置 | 触发条件与证据 | 预期 / 实际 | 影响 | 修复建议与复验编号 |
+| Priority and location | Trigger condition and evidence | Expected / actual | Impact | Fix recommendation and re-verification ID |
 |---|---|---|---|---|
 | ____ | ____ | ____ | ____ | ____ |
 
-## 用例矩阵
+## Case Matrix
 
-| 编号 / 阶段 | 前置与输入顺序 | 预期状态与次数 | 禁止项及观察点 | 实际结果与证据 | 判定 |
+| ID / stage | Preconditions and input order | Expected state and count | Forbidden items and observation points | Actual result and evidence | Verdict |
 |---|---|---|---|---|---|
-| 正向 ____ | ____ | ____ | ____ | ____ | ____ |
-| 拒绝或异常 ____ | ____ | ____ | ____ | ____ | ____ |
+| Positive ____ | ____ | ____ | ____ | ____ | ____ |
+| Rejection or exception ____ | ____ | ____ | ____ | ____ | ____ |
 
-## 验收与交接
+## Acceptance and Handover
 
-- 环境 / 时间与时区 / 执行人 / 命令或步骤：____
-- 通过条件 / 停止条件 / 实际停止点：____
-- 已验证（含失败） / 未验证与原因 / 需现场确认及责任人：____
-- 决定与理由 / 阻断项 / 分期加固与期限：____
-- 回退触发与恢复点 / 在途核对 / 复验结果 / 未决问题：____
+- Environment / time and time zone / executor / command or steps: ____
+- Pass conditions / stop conditions / actual stopping point: ____
+- Verified (including failures) / not verified and reason / requiring on-site confirmation and owner: ____
+- Decision and rationale / blockers / staged hardening and deadline: ____
+- Rollback trigger and recovery point / in-flight reconciliation / re-verification result / open issues: ____

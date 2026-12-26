@@ -9,20 +9,20 @@ using Edge.Machines.ShipLoader;
 using Microsoft.Extensions.DependencyInjection;
 using System.Text.Json;
 
-// 独立控制台示例。只读一次配置，不连接任何外部服务。
+// Standalone console example. Reads configuration once and connects to no external services.
 try
 {
     var path = Path.Combine(AppContext.BaseDirectory, "appsettings.json");
     using var json = JsonDocument.Parse(File.ReadAllText(path));
     var config = json.RootElement.GetProperty("Edge").Deserialize<EdgeConfig>()
-        ?? throw new InvalidOperationException("缺少 Edge 配置");
+        ?? throw new InvalidOperationException("Missing Edge configuration");
 
-    // 演示开关只改变离线替身的就绪状态。
+    // Demo switches only change the readiness of the offline stand-ins.
     var links = new SimulatedLinks(
         TcpReady: !args.Contains("--tcp-offline"),
         MqttReady: !args.Contains("--mqtt-offline"));
 
-    // 使用宿主唯一的容器。显式加载的 JSON 不会在运行中重载。
+    // Use the host's single container. Explicitly loaded JSON is not reloaded while running.
     using var host = new HostBuilder()
         .UseDefaultServiceProvider((_, options) =>
         {
@@ -41,13 +41,13 @@ try
         })
         .Build();
 
-    // 离线验收只运行一轮，正常结束时让宿主调用 StopAsync。
+    // Offline acceptance runs one round; on normal completion, let the host call StopAsync.
     await host.StartAsync();
     await host.StopAsync();
     return 0;
 }
 catch (Exception ex) when (ex is IOException or JsonException or KeyNotFoundException or InvalidOperationException)
 {
-    Console.Error.WriteLine($"装配失败：{ex.Message}");
+    Console.Error.WriteLine($"Edge composition failed: {ex.Message}");
     return 1;
 }

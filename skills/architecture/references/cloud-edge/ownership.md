@@ -1,51 +1,51 @@
-# 谁决定，谁执行
+# Who decides, who executes
 
-适用于站点后台统筹多台机器的场景。先确认现场模式切换、独占写入方、断网政策和急停责任；未知不能靠软件补猜。
+Applies when a site backend coordinates multiple machines. First confirm on-site mode switching, the exclusive writer, the network-loss policy, and responsibility for the emergency stop; unknowns cannot be guessed by software.
 
-| 角色 | 拥有的决定 | 不承担 |
+| Role | Decision it owns | Not responsible for |
 |---|---|---|
-| 操作端 / 上级 | 提交意图、展示证据和拒绝原因 | 用按钮可见性替代授权 |
-| 站点后台 | 台账、权限、资源竞争、任务与结算 | 依赖网络计时执行精确脉冲 |
-| 边缘实例 | 校验目标、换算、握手、采集和报告 | 自行换仓、派单或重启旧动作 |
-| PLC / 电气 | 按签认协议执行时序、联锁和反馈 | 用一个接受位证明整单完成 |
-| 安全系统 | 按风险评估承担安全功能并独立验收 | 依赖普通应用在线才有效 |
+| Operator client / upper-level system | Submit intent and display evidence and rejection reasons | Replacing authorization with button visibility |
+| Site backend | Device registry, permissions, resource contention, tasks, and settlement | Relying on network timing to execute precise pulses |
+| Edge instance | Validate the target, convert units, handshake, collect, and report | Changing warehouses on its own, dispatching orders, or restarting a prior action |
+| PLC / electrical | Execute timing, interlocks, and feedback per the agreed protocol | Proving whole-order completion with a single acceptance bit |
+| Safety system | Implement safety functions according to the risk assessment and obtain independent acceptance | Being effective only while the ordinary application is online |
 
-**部署选择**：默认一个 Backend 维护多组 Edge 与设备的一对一绑定。各实例共用发布包，分别配置实例身份、设备标识、机型、点表版本和驱动。即使共用网关主机，也要隔离各实例的连接、队列、回执、序号和状态。一个 PLC 同时只有一个获准写入者；切换先隔离旧实例，不能只换客户端 ID。
+**Deployment selection**: By default, one Backend maintains multiple one-to-one bindings between Edge instances and devices. All instances share one release package, with instance identity, device ID, machine type, point table version, and driver configured separately. Even when instances share a gateway host, isolate each instance's connections, queues, receipts, sequence numbers, and state. A PLC has only one approved writer at a time; before switching, isolate the old instance — changing only the client ID is not enough.
 
-**首次接入（暂定）**：新项目先按管理员在 Backend 提前录入设备台账设计，实施时根据现场已有台账和接入流程再确认，不默认开发自动注册或审批流程。接入时核对设备编号、机型和 Edge 绑定。离线用已登记和未登记设备各回放一次，只有匹配的上报能更新对应设备的正式状态；首次上报本身不授予控制权。
+**Initial onboarding (provisional)**: Design new projects around the administrator pre-registering the device registry in Backend; confirm this during implementation against the site's existing device registry and onboarding process, and do not develop automatic registration or approval workflows by default. During onboarding, verify the device number, machine type, and Edge binding. Replay one registered and one unregistered device offline; only a matching report may update the formal state of the corresponding device, and the first report itself does not grant control ownership.
 
-**变化落点**：同型号加机只增加台账、身份、连接引用和校准；点表布局或握手字段变化改对应机型的 `Machines/<机型>/Protocol/`；底层通信库变化改 `Communication/Tcp/`；机型业务变化改 Machines；若完成证据或计量含义变化，重新定义能力和契约。站点批准与边缘实际支持的能力取交集，再校验模式与占用。不支持时明确拒绝，不使用空实现返回成功。
+**Where changes belong**: Adding another machine of the same model only adds the device registry entry, identity, connection reference, and calibration; changing the point table layout or handshake fields changes the corresponding machine type's `Machines/<MachineType>/Protocol/`; changing the underlying communication library changes `Communication/Tcp/`; changing machine-type business logic changes Machines; and if completion evidence or the meaning of measurement changes, redefine the capabilities and contract. Take the intersection of the capabilities approved by the site and actually supported by Edge, then validate the mode and occupancy. Reject unsupported capabilities explicitly rather than using an empty implementation that returns success.
 
-## 失联与恢复
+## Loss of connectivity and recovery
 
-以下是有作业控制时的团队默认策略，不是所有机械的停机规程。人员与机械安全优先，现场安全保护和联锁始终有效。
+The following is the team's default policy when there is operational control, not shutdown procedures for all machinery. Personnel and machinery safety take priority; on-site safety protections and interlocks always apply.
 
-**实施顺序**：先完成全部正向业务链路，再按需实现断网缓存与补传。缓存满时保留已有数据，拒绝新增缓存项。安全检查和禁止误启动的约束从一开始就生效。
+**Implementation order**: First complete all positive-path business flows, then implement offline buffering and retransmission as needed. When the buffer is full, retain existing data and reject new cache entries. Safety checks and constraints against accidental startup apply from the outset.
 
-1. **Backend 与 Edge 失联，Edge 与 PLC 通信正常**：Backend 标记失联，阻止相关调度并保留占用。Edge 继续监测、缓存关键事件并保留授权停止路径。仅当现场已批准且 PLC 能独立安全执行时，允许其完成已经开始的当前动作。预排队的下一步也不得启动。触发保护时不强求完成。
-2. **PLC 也失联或动作边界不明**：不能套用上述许可。阻止新启动，已有动作按现场批准的安全规程处置；不从超时推断设备已停。
-3. **通信恢复**：Edge 断网缓存默认只用进程内存。普通状态按周期上报最新快照，历史采样按需补传。报警发生与解除、任务结果、指令回执保留原发生时间和关联标识，同一进程重连后补传并去重核对。进程重启或断电会丢失尚未发出的缓存，不能承诺历史完整。历史证据不能充当实时反馈或触发动作，未确认指令不重放。
-4. **核对原任务，不续作**：有整单完成证据才记已完成；确认中途终止且未达成目标才记失败，保留已核实成果。证据不足或冲突时待核对。任务终态不证明机械停稳，释放占用另验现场条件。
-5. **剩余工作另建新单**：核实身份、控制权、模式、联锁、新鲜反馈和资源条件后，由获授权的中控人员按剩余工作量手动创建新任务。不自动建单或生成草稿，不提供确认后续作入口。将来如需续作，须先由团队与现场共同评估。新单启动仍须重新校验安全条件。
+1. **Backend and Edge lose connectivity, while Edge and PLC still communicate normally**: Backend marks the Edge as disconnected, blocks related scheduling, and retains occupancy. Edge continues monitoring, buffers critical events, and retains the authorized stop path. Only when the site has approved it and the PLC can execute safely on its own may Edge allow the current action already in progress to complete. A pre-queued next step must not start either. Do not insist on completion when a protective function triggers.
+2. **PLC is also unreachable or the action boundary is unclear**: The permission above does not apply. Block new starts and handle existing actions according to the site-approved safety procedures; do not infer from a timeout that the equipment has stopped.
+3. **Communication is restored**: The Edge offline buffer uses process memory only by default. Normal state is reported at each interval as the latest snapshot; historical samples are retransmitted as needed. Retain the original occurrence time and correlation identifiers for alarm occurrence and clearing, task results, and command receipts; after reconnection within the same process, retransmit them and reconcile for duplicates. A process restart or power loss discards buffered data not yet sent, so complete history cannot be promised. Historical evidence must not serve as real-time feedback or trigger actions, and unconfirmed commands are not replayed.
+4. **Reconcile the original task; do not resume it**: Mark it completed only with whole-order completion evidence; mark it failed only when mid-task termination and failure to achieve the target are confirmed, while retaining verified results. When evidence is insufficient or conflicting, leave it pending reconciliation. A terminal task state does not prove that the machinery has come to rest; verify on-site conditions separately before releasing occupancy.
+5. **Create a new task for the remaining work**: After verifying identity, control ownership, mode, interlocks, fresh feedback, and resource conditions, authorized control-room staff manually create a new task according to the remaining work. Do not create tasks or drafts automatically, and do not provide an entry point for resuming after confirmation. If resuming becomes necessary in the future, the team and site must first evaluate it jointly. Starting a new task still requires re-validating safety conditions.
 
-**验证**：模拟 A 站 W1 下的 S1 与 D1 争用同一资源，W2 的 D2 同型。在假驱动中确认最多一个申请获得 W1，D2 零写入；重启 D1 不接管其他实例的等待项。仓级互斥是本例约定，实际按共享轨道、工位等物理冲突划分。
+**Verification**: Simulate S1 and D1 under site A's W1 contending for the same resource, with a same-model D2 at W2. In a fake driver, confirm that at most one request acquires W1 and that D2 receives zero writes; restarting D1 does not take over another instance's waiting item. Warehouse-level mutual exclusion is a convention in this example; in practice, partition by physical conflicts such as shared tracks or workstations.
 
-## 部署方式按现场决定
+## Deployment method is decided on site
 
-新项目不规定统一的部署方式，由现场环境、已有基础设施和交付要求决定；不默认要求 Docker、Windows Service 或某种进程托管。HTTP 或 HTTPS 也不设统一强制要求，按现场部署要求决定。无论采用哪种部署方式，现场配置都放在程序包之外，修改配置后须重启受影响的实例并校验通过才生效。现场没有明确部署要求前，不提前引入容器编排或额外运维组件。
+New projects do not prescribe a uniform deployment method; it is determined by the site environment, existing infrastructure, and delivery requirements. Do not require Docker, Windows Service, or any particular process host by default. HTTP or HTTPS is likewise not uniformly mandatory; decide according to the site's deployment requirements. Regardless of the deployment method, site configuration is kept outside the program package, and modifications take effect only after the affected instance is restarted and validation passes. Until the site has explicit deployment requirements, do not introduce container orchestration or additional operational components in advance.
 
-## 现场配置何时生效
+## When site configuration takes effect
 
-团队约定 Backend 和 Edge 将现场可调参数放在程序包之外，由实例独立管理。更换 DLL 或单文件程序时保留现场配置。密钥由受控密钥源提供。
+By team convention, Backend and Edge keep site-tunable parameters outside the program package and manage them independently per instance. When replacing a DLL or single-file executable, preserve site configuration. Secrets are supplied by a controlled secret source.
 
-**所有配置文件修改均须重启受影响的程序实例，启动校验通过后才生效。** 日志等级、单文件大小和上报间隔也遵守此规则。运行中始终使用启动快照，不因文件修改自动重启。
+**Every configuration file change requires restarting the affected program instance, and takes effect only after startup validation passes.** The same rule applies to log levels, single-file size, and reporting intervals. At runtime, always use the startup snapshot and never restart automatically because a file changed.
 
-| 配置来源 | 维护内容 |
+| Configuration source | What it maintains |
 |---|---|
-| 每个实例的 `appsettings.json` | 日志、MQTT 等基础配置。Edge 还包括 PLC 连接、实例与设备编号、机型、点表版本和驱动 |
-| `Config/<机型>Config.json` | 本机型的专属业务参数。例如刮板机的 `Config/ScraperConfig.json` 保存链速显示精度，不重复定义设备绑定 |
-| 数据库 | 运行记录及需要审批、版本追溯的任务参数。任务参数按业务规则取快照，避免与文件重复维护同一字段 |
+| Each instance's `appsettings.json` | Basic configuration such as logging and MQTT. For Edge, it also includes PLC connections, instance and device IDs, machine type, point table version, and driver |
+| `Config/<MachineType>Config.json` | Business parameters specific to this machine type. For example, the scraper's `Config/ScraperConfig.json` stores chain-speed display precision and does not duplicate the device binding |
+| Database | Runtime records and task parameters that require approval or version traceability. Snapshot task parameters according to business rules to avoid maintaining the same field in both files and the database |
 
-启动前按启用的能力区分必填项和可选项。Edge 身份、设备绑定、机型、点表版本、驱动及所需通信目标必须明确。缺失或冲突时阻止依赖它们的业务启动，保留可独立工作的诊断、监测和授权停止路径。日志等级等辅助项缺失时可采用明确的默认值。
+Before startup, distinguish required and optional items according to the enabled capabilities. Edge identity, device binding, machine type, point table version, driver, and required communication targets must be explicit. When they are missing or conflicting, block startup of the businesses that depend on them, while retaining independently functioning diagnostics, monitoring, and authorized stop paths. When auxiliary items such as log level are missing, explicit defaults may be used.
 
-离线修改一个实例的两份文件，确认重启前两类参数都保持原值，重启并校验后仅该实例使用新值。
+Modify both files for one instance while offline, confirm that both categories of parameters retain their original values before restart, and then restart and validate; only that instance uses the new values.

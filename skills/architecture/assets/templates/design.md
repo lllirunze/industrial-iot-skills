@@ -1,30 +1,30 @@
-# 只填与本次决定相关的卡片
+# Fill in only the cards relevant to this decision
 
-## 架构决策记录（ADR）
+## Architecture Decision Record (ADR)
 
-- 问题 / 约束来源及版本 / 状态（提议或已确认）：
-- 推荐方案 / 放弃的方案和理由：
-- 谁拥有数据、谁有控制权、部署与依赖方向：
-- 代表性需求变化 / 负责对象与调用入口 / 预计改动 / 保持不变的行为及验证方法：
-- 代价 / 何时重新评估 / 回退办法：
-- 首条可演示路径 / 验收人 / 延后项及启动条件：
+- Problem / source and version of constraints / status (proposed or confirmed):
+- Recommended option / rejected options and reasons:
+- Who owns the data, who has control ownership, deployment and dependency direction:
+- Representative requirement change / responsible object and entry point / expected changes / unchanged behavior and verification method:
+- Cost / when to re-evaluate / rollback approach:
+- First demonstrable path / acceptance owner / deferred items and trigger conditions:
 
-## 孪生设计卡（每个用途一张）
+## Digital twin design card (one per use)
 
-使用者要判断：___；判断错误后果：___；证据不足时显示或禁止：___。
+Decision the user needs to make: ___; consequence of an incorrect decision: ___; display or prohibit when evidence is insufficient: ___.
 
-| 资产及关系 | 属性与单位 | 权威来源及绑定版本 | 时间与质量 | 最大年龄、误差、对齐窗口 | 缺失与恢复 |
+| Asset and relationship | Property and unit | Authoritative source and binding version | Time and quality | Maximum age, error, alignment window | Missing data and recovery |
 |---|---|---|---|---|---|
 | | | | | | |
 
-历史与回放隔离：___；独立测量验收方法：___；换件后谁重新校准：___。
+History and playback isolation: ___; independent measurement acceptance method: ___; who recalibrates after a replacement: ___.
 
-## 动作证据卡（只读用途不填）
+## Action evidence card (leave blank for read-only use)
 
-目标 / 模式 / 发起与执行方 / 共享资源 / 联锁责任：___；协议版本、单位、范围、命令关联与有效期：___。
+Target / mode / initiator and executor / shared resource / interlock responsibility: ___; protocol version, unit, range, command correlation, and validity period: ___.
 
-| 前态 | 事件与证据 | 必要条件 | 后态及可用文案 | 允许和禁止的副作用 | 超时、重复或迟到 |
+| Prior state | Event and evidence | Necessary conditions | Next state and available page copy | Permitted and prohibited side effects | Timeout, duplicate, or late arrival |
 |---|---|---|---|---|---|
 | | | | | | |
 
-完成与停止各自的证据：___；结算及释放条件：___；断网与重启由谁对账：___；隔离验证与停止标准：___。
+Evidence for completion and stopping respectively: ___; settlement and release conditions: ___; who reconciles during network loss and restart: ___; isolation verification and stop criteria: ___.

@@ -31,20 +31,20 @@ jobs:
           node-version: '24'
           registry-url: 'https://registry.npmjs.org'
 
-      - name: 校验标签、版本号与变更记录
+      - name: Validate tag, version, and changelog
         run: node scripts/check-release.cjs "$GITHUB_REF_NAME" --notes > release-notes.md
 
-      - name: 发布到 npm
+      - name: Publish to npm
         env:
           NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
         run: |
           if [ -z "$NODE_AUTH_TOKEN" ]; then
-            echo "::error::缺少 NPM_TOKEN repository secret，无法发布 npm 包。"
+            echo "::error::Missing NPM_TOKEN repository secret; cannot publish the npm package."
             exit 1
           fi
           npm publish --access public --provenance
 
-      - name: 创建 GitHub Release
+      - name: Create GitHub Release
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: >-

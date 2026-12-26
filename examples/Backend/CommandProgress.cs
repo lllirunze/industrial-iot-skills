@@ -1,6 +1,9 @@
 namespace Backend;
 
-/// <summary>离线教学模型：只解释一条命令的证据，不负责发送、占用或结算。</summary>
+/// <summary>
+/// Offline teaching model: explains the evidence for one command only; it does not send,
+/// acquire occupancy, or settle a task.
+/// </summary>
 public sealed class CommandProgress(string deviceId, string commandId, int actionNumber)
 {
     public CommandStage Stage { get; private set; } = CommandStage.Queued;
@@ -13,7 +16,10 @@ public sealed class CommandProgress(string deviceId, string commandId, int actio
         }
     }
 
-    /// <summary>示例协议约定：当前会话的有效匹配回显只表示接受，不表示执行完成。</summary>
+    /// <summary>
+    /// Example protocol rule: a valid matching echo in the current session confirms only
+    /// acceptance, not completed execution.
+    /// </summary>
     public void ObserveAcceptance(string sourceDevice, string sourceCommand, int echoedAction)
     {
         if (Stage != CommandStage.WrittenLocally || sourceDevice != deviceId ||
@@ -25,7 +31,8 @@ public sealed class CommandProgress(string deviceId, string commandId, int actio
         Stage = CommandStage.AcceptedByPlc;
     }
 
-    // 仅供已完成身份、时序和质量校验的模拟器调用；不从回显位推导运动结果。
+    // Call only from a simulator that has already validated identity, sequence, and quality;
+    // do not derive motion from echoed bits.
     public void RecordVerifiedMotion()
     {
         if (Stage == CommandStage.AcceptedByPlc)

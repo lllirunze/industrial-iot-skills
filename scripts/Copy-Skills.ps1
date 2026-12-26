@@ -1,4 +1,4 @@
-# 只向指定项目新增完整包，不覆盖已有技能，不改变全局设置。
+# Add complete skill packages to the selected project only; do not overwrite existing skills or change global settings.
 [CmdletBinding(SupportsShouldProcess)]
 param(
     [Parameter(Mandatory)] [string] $Project,
@@ -9,34 +9,34 @@ param(
 $ErrorActionPreference = 'Stop'
 $root = Get-Item -LiteralPath $Project -Force
 if (!$root.PSIsContainer -or $root.PSProvider.Name -ne 'FileSystem' -or $root.FullName -eq $HOME) {
-    throw '请选择项目目录，不能使用用户主目录。'
+    throw 'Select a project directory; the user home directory is not allowed.'
 }
 $source = Join-Path $PSScriptRoot '../skills'
 $target = Join-Path $root.FullName '.dsh/skills'
 $names = @($Name | ForEach-Object { $_.ToLowerInvariant() } | Sort-Object -Unique)
 
-# 先检查整批，避免复制到一半才发现同名入口。
+# Check the whole batch first so a conflicting entry is not discovered halfway through copying.
 foreach ($folder in '.dsh', '.dsh/skills', '.agents', '.agents/skills') {
     $path = Join-Path $root.FullName $folder
     if (Test-Path -LiteralPath $path) {
         $item = Get-Item -LiteralPath $path -Force
         if (!$item.PSIsContainer -or ($item.Attributes -band [IO.FileAttributes]::ReparsePoint)) {
-            throw "目标不是普通目录，请手动核对：$path"
+            throw "The target is not a regular directory; inspect it manually: $path"
         }
     }
 }
 foreach ($skill in $names) {
     if (!(Test-Path -LiteralPath (Join-Path $source "$skill/SKILL.md") -PathType Leaf)) {
-        throw "缺少技能入口：$skill"
+        throw "Missing skill entry: $skill"
     }
     foreach ($folder in '.dsh/skills', '.agents/skills') {
         $path = Join-Path $root.FullName "$folder/$skill"
         if ((Test-Path -LiteralPath $path) -or (Test-Path -LiteralPath "$path.md")) {
-            throw "同名技能已存在，整批取消：$path"
+            throw "A skill with the same name already exists; cancelling the whole batch: $path"
         }
     }
 }
-if ($PSCmdlet.ShouldProcess($target, "复制 $($names -join ', ')") ) {
+if ($PSCmdlet.ShouldProcess($target, "Copy $($names -join ', ')") ) {
     [IO.Directory]::CreateDirectory($target) | Out-Null
     foreach ($skill in $names) {
         $destination = Join-Path $target $skill

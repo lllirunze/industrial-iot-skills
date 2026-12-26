@@ -5,7 +5,7 @@ const { tmpdir } = require('node:os');
 const { join } = require('node:path');
 const { spawnSync } = require('node:child_process');
 
-test('项目安装、预览和跨目录冲突', t => {
+test('project install, preview, and cross-directory conflicts', t => {
   const cwd = fs.mkdtempSync(join(tmpdir(), 'iot skills-'));
   t.after(() => fs.rmSync(cwd, { recursive: true, force: true }));
   const checkInstall = (expected, ...args) => {
@@ -57,7 +57,7 @@ function fakePackage(t, version, content) {
   return join(root, 'scripts/install.cjs');
 }
 
-test('更新指定版本、保留记录并拒绝覆盖本地修改', t => {
+test('updates to the requested version, keeps the record, and refuses to overwrite local edits', t => {
   const cwd = fs.mkdtempSync(join(tmpdir(), 'iot skills update-'));
   t.after(() => fs.rmSync(cwd, { recursive: true, force: true }));
   const run = (script, ...args) => spawnSync(process.execPath, [script, ...args], {
@@ -73,25 +73,25 @@ test('更新指定版本、保留记录并拒绝覆盖本地修改', t => {
 
   result = run(next, '--agents', '--update', '--dry-run');
   assert.equal(result.status, 0, output(result));
-  assert.match(result.stdout, /预览更新/);
+  assert.match(result.stdout, /Preview update/);
   assert.equal(JSON.parse(fs.readFileSync(manifestPath, 'utf8')).version, old);
   assert.notEqual(fs.readFileSync(skill, 'utf8'), 'new version\n');
 
   result = run(next, '--agents', '--update');
   assert.equal(result.status, 0, output(result));
-  assert.match(result.stdout, /已更新/);
+  assert.match(result.stdout, /Updated/);
   assert.equal(fs.readFileSync(skill, 'utf8'), 'new version\n');
   assert.equal(JSON.parse(fs.readFileSync(manifestPath, 'utf8')).version, '0.2.0');
   assert.deepEqual(fs.readdirSync(join(cwd, '.agents')).sort(), ['.industrial-iot-skills.json', 'skills']);
 
   result = run(next, '--agents', '--update');
   assert.equal(result.status, 0, output(result));
-  assert.match(result.stdout, /已是最新版本 0\.2\.0/);
+  assert.match(result.stdout, /Already up to date: 0\.2\.0/);
 
   fs.appendFileSync(skill, 'local edit\n');
   result = run(fakePackage(t, '0.3.0', 'newer version\n'), '--agents', '--update');
   assert.equal(result.status, 1, output(result));
-  assert.match(result.stderr, /本地文件与安装记录不一致/);
+  assert.match(result.stderr, /Local files do not match the installation record/);
   assert.equal(fs.readFileSync(skill, 'utf8'), 'new version\nlocal edit\n');
   assert.equal(JSON.parse(fs.readFileSync(manifestPath, 'utf8')).version, '0.2.0');
 });

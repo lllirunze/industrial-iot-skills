@@ -1,10 +1,10 @@
-# 联调：逐级确认是否可进入下一步
+# Commissioning: confirm step by step whether the next step may proceed
 
-用于规划或复核验收。先写明测试负责人、范围、观察点、禁发目标、预期动作次数、超时依据、停止与恢复责任人。信息不齐时只做纸面推演。
+Use to plan or review acceptance. First state the test owner, scope, observation points, targets that must not be sent to, expected action counts, timeout basis, and the people responsible for stopping and recovery. When information is incomplete, only perform a paper exercise.
 
-1. **隔离准备**：核对实际生效的账号、地址、环境变量与路由。测试库、独立消息代理、模拟 PLC、设备身份均与生产隔离，确认无桥接、生产写权限或遗留待发消息。先准备后台和边缘日志、测试主题观察、假驱动计数及只读账目快照。
-2. **只读校准**：回放无动作的独立已知帧，逐项核对身份、仓、方向、单位、质量和模式。预期控制写入为零。目标不明、倍率不符或非预期写入即停，不靠再发一帧试探。
-3. **单场景模拟**：先验证一次合法流程，按任务号和命令号对齐消息、字节、回显、机构反馈、界面及占用；再逐项改变离线、故障、停止、旧反馈等条件。每轮核对预期与禁止项后再重置隔离夹具，保留证据。
-4. **判定**：预期结果齐全且禁止项均未发生才判该场景通过。反馈失真、状态冲突或观察链断裂即暂停，记录最后可信状态、版本与现场负责人，复核前不续测。
+1. **Isolation preparation**: Verify the accounts, addresses, environment variables, and routes actually in effect. The test database, dedicated message broker, simulated PLC, and device identities must all be isolated from production; confirm there is no bridging, no production write access, and no leftover pending messages. First prepare backend and edge logs, test topic observation, fake-driver counts, and a read-only ledger snapshot.
+2. **Read-only calibration**: Replay independent, known frames that trigger no action, and check identity, warehouse, direction, unit, quality, and mode item by item. Expect zero control writes. Stop immediately if the target is unclear, a scaling factor does not match, or an unexpected write occurs; do not send another frame to probe.
+3. **Single-scenario simulation**: First verify one valid flow, aligning messages, bytes, echo, mechanism feedback, UI, and occupancy by task number and command number; then change conditions one at a time—offline, fault, stop, stale feedback, and so on. After checking expected results and forbidden items in each round, reset the isolated fixture and retain the evidence.
+4. **Verdict**: A scenario passes only when all expected results are present and none of the forbidden items occurred. Pause immediately on distorted feedback, state conflict, or a broken observation chain; record the last trustworthy state, version, and on-site lead, and do not resume testing before review.
 
-实机接线、扫描周期、制动距离及安全系统由获授权的现场、电气与软件人员按另行批准的方案验证。模拟器通过不能代签实机验收，也不能把测试目标改成生产地址接着跑。
+Physical wiring, scan cycles, braking distance, and safety systems must be verified by authorized on-site, electrical, and software personnel under a separately approved plan. A simulator passing cannot sign off real-machine acceptance, nor can the test target be changed to a production address and testing continued.

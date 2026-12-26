@@ -1,34 +1,34 @@
-# Industrial IoT Skills · 仓库协作指南
+# Industrial IoT Skills · Repository collaboration guide
 
-本仓库维护面向 C# 工业数字孪生项目的中文技能包，不是设备控制应用。交付单元是 `skills/<name>/` 整个目录。先读 [README](README.md) 和 [贡献约定](CONTRIBUTING.md)，再读相关技能入口，按需查阅包内资料。
+This repository maintains English-language skill packages for C# industrial digital twin projects; it is not a device control application. The delivery unit is the entire `skills/<name>/` directory. First read the [README](README.md) and [contribution conventions](CONTRIBUTING.md), then read the relevant skill entry point and consult the materials in its package as needed.
 
-## 按任务选修改位置
+## Choose where to make changes by task
 
-| 用户要解决的问题 | 主要归属 | 典型产物 |
+| Problem the user wants to solve | Primary owner | Typical output |
 | --- | --- | --- |
-| 系统怎么建，谁有控制权，回显代表什么？ | [architecture](skills/architecture/SKILL.md) | 职责、协议契约、验收证据 |
-| 契约已定，怎么实现或修复？ | [development](skills/development/SKILL.md) | C# 写法、实现模板、配套测试 |
-| 改动是否可靠，能否放行？ | [quality](skills/quality/SKILL.md) | 只读评审、回归矩阵、放行标准 |
-| 故障已经发生，最后能确认到哪一步？ | [troubleshooting](skills/troubleshooting/SKILL.md) | 只读取证、时间线、下一项最小取证需求 |
+| How should the system be built, who has control, and what does an echo mean? | [architecture](skills/architecture/SKILL.md) | Responsibilities, protocol contracts, acceptance evidence |
+| The contract is set; how do we implement or fix it? | [development](skills/development/SKILL.md) | C# coding patterns, implementation templates, accompanying tests |
+| Is the change reliable, and can it be released? | [quality](skills/quality/SKILL.md) | Read-only review, regression matrix, release criteria |
+| The failure has already happened; how far can we confirm it? | [troubleshooting](skills/troubleshooting/SKILL.md) | Read-only evidence collection, timeline, minimum next evidence requirement |
 
-按意图而非 MQTT、PLC 等关键词分工。通常只改主要归属处；涉及机械安全或命令证据时，逐一核对四个入口和 [交叉案例](tests/routing.md)。
+Assign work by intent, not by keywords such as MQTT or PLC. Usually, make changes only in the primary owner's area; when mechanical safety or command evidence is involved, check all four entry points and the [cross-cutting cases](tests/routing.md) one by one.
 
-## 保持技能可单独安装
+## Keep each skill independently installable
 
-- `SKILL.md` 开头依次为 `---`、`name: <目录名>`、单行非空 `description: ...`、`---`。描述写清适用和排除场景，正文保留 `C42` 案例。
-- 入口放决策步骤，细节放 `references/`，模板和清单放 `assets/`。**每个资源都必须由本包入口直接用 Markdown 相对链接索引**，包括隐藏模板；仅从二级文档链接不够。包内本地链接不得指向仓库根目录或其他包。
-- 新规范写明场景、推荐写法、反例、例外和验证方法。区分行业标准、团队偏好和现场事实；使用虚构样本，不引入真实凭据、地址、内部路径或未授权代码。
-- 当前四个入口由 [包测试](tests/Skills.Tests/SkillPackageTests.cs) 固定。增删或改名时同步检查 README、路由用例、复制脚本的 `ValidateSet` 和默认列表，以及两套测试中的名称与数量断言。
+- `SKILL.md` starts, in order, with `---`, `name: <directory name>`, a single-line non-empty `description: ...`, and `---`. The description must clearly state applicable and excluded scenarios, and the body must retain the `C42` case.
+- Put decision steps in the entry point, details in `references/`, and templates and checklists in `assets/`. **Every resource must be indexed directly from the package entry point with a Markdown relative link**, including hidden templates; linking only from secondary documents is not enough. Local links within a package must not point to the repository root or another package.
+- New conventions must state the scenario, recommended practice, counterexample, exceptions, and verification method. Distinguish industry standards, team preferences, and site facts; use fictional samples and do not introduce real credentials, addresses, internal paths, or unauthorized code.
+- The four entry points are currently pinned by the [package tests](tests/Skills.Tests/SkillPackageTests.cs). When adding, removing, or renaming one, also check the README, routing cases, the copy script's `ValidateSet` and default list, and the name and count assertions in the two test suites.
 
-## 机械安全与证据
+## Mechanical safety and evidence
 
-默认离线，不连接生产库、消息代理或真实 PLC，不试发、重发、复位或绕过联锁。控制权、目标或反馈不明时阻止新启动，保留监测和授权停止路径。普通软件停止不能替代急停。
+Default to offline operation: do not connect to production databases, message brokers, or real PLCs, and do not test-send, resend, reset, or bypass interlocks. When control ownership, target, or feedback is unclear, block new starts while preserving monitoring and authorized stop paths. An ordinary software stop cannot replace an emergency stop.
 
-以 `T37/C42` 为回归基准：D1 本机写入后等待动作 17，只见回显 16，阶段应停在 `WrittenLocally`。不能断言 PLC 已接受或未收到，不能改发 D2 或提前释放同仓占用。教学协议中有效匹配回显只证明接受，机械完成需要独立证据。
+Use `T37/C42` as the regression baseline: after D1's local write, while waiting for action 17 and seeing only echo 16, the stage must remain at `WrittenLocally`. Do not assert that the PLC accepted the command or did not receive it, and do not redirect it to D2 or release same-warehouse occupancy early. In the teaching protocol, a valid matching echo proves acceptance only; mechanical completion requires independent evidence.
 
-## 从仓库根目录验证
+## Validate from the repository root
 
-测试项目跟随当前 .NET SDK 主版本，CI 覆盖 .NET 8 和 10。复制测试需要 PowerShell 7。首次还原需要 NuGet 包源或缓存。
+The test project follows the current .NET SDK major version; CI covers .NET 8 and 10. The copy tests require PowerShell 7. The first restore needs a NuGet package source or cache.
 
 ```sh
 dotnet test ./tests/Skills.Tests
@@ -36,7 +36,7 @@ pwsh -NoProfile -File ./tests/Copy-Skills.Tests.ps1
 node --test tests/install.test.cjs tests/release.test.cjs
 ```
 
-- xUnit 检查独立包和命令阶段。[测试项目](tests/Skills.Tests/Skills.Tests.csproj) 直接编译 `examples/Backend/*.cs`；改示例时同步维护 [阶段断言](tests/Skills.Tests/CommandProgressTests.cs)。
-- [复制测试](tests/Copy-Skills.Tests.ps1) 使用临时项目，不要拿真实项目试装。[复制脚本](scripts/Copy-Skills.ps1) 应保持 `-WhatIf` 不落盘，预检 `.dsh/skills` 和 `.agents/skills` 的同名冲突后才向前者复制整包，不覆盖本地修改。
-- 安装测试覆盖记录、显式 `--update`、拒绝本地修改与发布元数据。安装器只在安装时记录版本和文件哈希；不要用 `master` 冒充稳定版。改版本或打标签按 [维护者发布](CONTRIBUTING.md#维护者发布) 执行，发布后不能移动既有标签或重用版本号。
-- 改路由时在 [人工验收表](tests/routing.md) 补一个应触发和一个不应触发的例子，在新会话中不提示技能名，记录宿主版本、实际选择和偏差。自动化不验证宿主路由、真实驱动、占用或机械动作。交付时说明已跑检查、兼容性和未验证范围。
+- xUnit checks independent packages and command stages. The [test project](tests/Skills.Tests/Skills.Tests.csproj) compiles `examples/Backend/*.cs` directly; when changing examples, keep the [stage assertions](tests/Skills.Tests/CommandProgressTests.cs) in sync.
+- The [copy tests](tests/Copy-Skills.Tests.ps1) use temporary projects; do not try installing into a real project. The [copy script](scripts/Copy-Skills.ps1) must not write to disk under `-WhatIf`, must preflight same-name conflicts in `.dsh/skills` and `.agents/skills`, and only then copy the complete packages into the former without overwriting local modifications.
+- Installation tests cover installation records, explicit `--update`, refusal to overwrite local modifications, and release metadata. The installer records versions and file hashes only at installation time; do not pass `master` off as a stable release. For version changes or tagging, follow [Maintainer releases](CONTRIBUTING.md#maintainer-releases); after release, existing release tags must not be moved and version numbers must not be reused.
+- When changing routing, add one example that should trigger and one that should not to the [manual acceptance table](tests/routing.md); in a new session, without mentioning the skill name, record the host version, actual selection, and deviations. Automation does not verify host routing, real drivers, occupancy, or mechanical actions. On delivery, state which checks were run, compatibility, and unverified scope.

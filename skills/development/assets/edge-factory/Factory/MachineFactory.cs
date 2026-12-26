@@ -4,12 +4,16 @@ using Microsoft.Extensions.DependencyInjection;
 
 namespace Edge.Factory;
 
-/// <summary>根据独立台账校验绑定并选择当前实例的机型。</summary>
-/// <param name="services">当前宿主的服务容器。</param>
-/// <param name="config">待与独立台账核对的实例配置。</param>
+/// <summary>
+/// Validates the binding against the independent device registry and selects the machine type
+/// for the current instance.
+/// </summary>
+/// <param name="services">Service container of the current host.</param>
+/// <param name="config">Instance configuration to verify against the independent device registry.</param>
 public sealed class MachineFactory(IServiceProvider services, EdgeConfig config)
 {
-    // 独立的虚构台账。现场由部署系统提供可信绑定，不能从待校验的配置反推。
+    // Independent fictional device registry. In production, the deployment system provides the trusted binding;
+    // it must not be inferred from the configuration being validated.
     private static readonly EdgeConfig[] Registry =
     [
         new("E01", "D01", "Scraper", "ScraperV1", "SimulatorV1"),
@@ -17,21 +21,24 @@ public sealed class MachineFactory(IServiceProvider services, EdgeConfig config)
         new("E03", "D03", "ShipLoader", "ShipLoaderV1", "SimulatorV1")
     ];
 
-    /// <summary>返回通过台账校验的机型实例。</summary>
-    /// <returns>当前宿主为该机型注册的单例。</returns>
-    /// <exception cref="InvalidOperationException">绑定不符、台账不唯一或机型未注册。</exception>
+    /// <summary>Returns the machine instance after the binding is validated against the device registry.</summary>
+    /// <returns>The singleton registered for this machine type in the current host.</returns>
+    /// <exception cref="InvalidOperationException">
+    /// The binding does not match, the registry entry is not unique, or the machine type is not registered.
+    /// </exception>
     public IMachine Create()
     {
         var expected = Registry.SingleOrDefault(row => row.EdgeId == config.EdgeId)
-            ?? throw new InvalidOperationException("EdgeId 未登记");
+            ?? throw new InvalidOperationException("EdgeId is not registered");
 
-        // 即使错误的机型已注册，也要先拒绝错配。
+        // Reject a mismatch first, even if the wrong machine type is registered.
         Check(nameof(config.DeviceId), config.DeviceId, expected.DeviceId);
         Check(nameof(config.MachineType), config.MachineType, expected.MachineType);
         Check(nameof(config.Protocol), config.Protocol, expected.Protocol);
         Check(nameof(config.Driver), config.Driver, expected.Driver);
 
-        // 只创建选中的机型。没有匹配注册时抛错，不回退到默认机型。
+        // Create only the selected machine type. Throw when no registration matches; do not fall back
+        // to a default machine type.
         return services.GetRequiredKeyedService<IMachine>(config.MachineType);
     }
 
@@ -39,7 +46,7 @@ public sealed class MachineFactory(IServiceProvider services, EdgeConfig config)
     {
         if (actual != expected)
         {
-            throw new InvalidOperationException($"Edge:{field} 与台账不符");
+            throw new InvalidOperationException($"Edge:{field} does not match the registry");
         }
     }
 }

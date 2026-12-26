@@ -1,12 +1,12 @@
-# 时间线：什么事实能支持哪一步
+# Timeline: which facts can support which step
 
-适合多端说法不一致或只有“大约几点、哪台设备”的调查。先确定事件范围和证据权限，保存脱敏原始摘录、来源、版本、时间范围与缺页；把推断另列。不要等到所有材料齐全才给阶段结论。
+Suited to investigations where different sources disagree or where only "around what time, which device" is known. First define the event scope and evidence access; preserve sanitized raw excerpts, sources, versions, time ranges, and missing pages; list inferences separately. Do not wait for all material to be complete before giving a stage conclusion.
 
-1. **缩小对象**：按站点、设备、带时区时间窗找候选任务，再按任务、步骤和命令号拆开。一次意图可对应多次投递，消息号、尝试次数和调用追踪号不能替代命令号。多个候选未消歧时并列保留。
-2. **对齐时序**：分列源时间、接收时间、实例、启动会话、序号、方向与结果。保留原时区及已知钟差，优先按本端顺序和跨端关联连线。跨机时间相减不是精确网络耗时；重启前后的单调计时不可相减。
-3. **标证据等级**：直接记录只证明观察者所见，如事务持有者记录提交；间接线索如页面提示须核实来源；缺失或冲突标未知。若有下游写入证据、缺代理日志，应同时写明已证实的写入和代理记录缺口，不虚构确认事件。
-4. **提出可证伪假设**：按风险、支持程度和检查成本排序。每项写“若成立应看到什么、哪条证据会推翻、从哪份已有记录检查”。先做能分开两种解释的最小检查。
+1. **Narrow the objects**: Find candidate tasks by site, device, and time window with time zone, then split by task, step, and command number. One intent may map to multiple deliveries; message IDs, attempt counts, and call trace IDs cannot replace the command number. When multiple candidates are not disambiguated, keep them side by side.
+2. **Align timing**: List source time, receive time, instance, startup session, sequence number, direction, and result in separate columns. Preserve the original time zone and known clock offsets; connect events by local order and cross-end correlation first. Subtracting timestamps across machines is not an accurate network duration; monotonic clocks cannot be subtracted across a restart.
+3. **Mark evidence levels**: A direct record proves only what its observer saw, such as the transaction owner recording a commit; indirect clues such as a page notice must have their source verified; missing or conflicting items are marked unknown. If there is downstream write evidence but no broker log, state both the confirmed write and the broker-record gap; do not fabricate a confirmation event.
+4. **Propose falsifiable hypotheses**: Order by risk, strength of support, and check cost. For each, write "if true, what should we see; which evidence would refute it; which existing record to check". Do the smallest check that distinguishes two explanations first.
 
-例如两行“启动”可能是重复打印，也可能是两次分派。先比实例、会话、命令号和事件边界，再数假设所需的独立写入与有效机械反馈。若两行是同一次写入的入口与出口，则不支持两次写入；反馈不全仍不能断言实际动作次数。
+For example, two "start" lines may be duplicate printing or two dispatches. First compare instance, session, command number, and event boundaries, then count the independent writes and valid mechanical feedback the hypothesis requires. If the two lines are the entry and exit of the same write, that does not support two writes; incomplete feedback still prevents asserting the actual number of actions.
 
-输出带来源的事实、未知项和最后确认边界。证据无法唯一匹配就暂停归因，说明要补哪段记录；恢复须由授权负责人核实现场、控制权、在途命令及资源归属。
+Output facts with sources, unknowns, and the last confirmed boundary. If the evidence cannot be uniquely matched, suspend attribution and state which record segment must be supplied; resumption requires an authorized owner to verify the site, control ownership, in-flight commands, and resource ownership.

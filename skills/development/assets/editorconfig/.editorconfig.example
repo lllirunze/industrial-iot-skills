@@ -1,26 +1,26 @@
-# 新项目建议；已有工程只合并选中的项，不覆盖原有配置。
+# Suggested for new projects; existing projects merge only selected items and do not overwrite existing configuration.
 [*.cs]
 charset = utf-8
 indent_style = space
 indent_size = 4
-# 建议行宽，编辑器支持时用作参考
+# Suggested line width; used as a reference where the editor supports it
 max_line_length = 120
 insert_final_newline = true
 trim_trailing_whitespace = true
-# using 按 System、外部组件、项目内部分组。整理后人工核对后两组的边界和顺序。
+# Group using directives by System, external components, and project-internal namespaces. After cleanup, manually check the boundary and order of the last two groups.
 dotnet_sort_system_directives_first = true
 dotnet_separate_import_directive_groups = true
-# C# 10 及以上版本的新项目
+# New projects on C# 10 and later
 csharp_style_namespace_declarations = file_scoped:suggestion
 csharp_new_line_before_open_brace = all
 csharp_prefer_braces = true:suggestion
-# 内置类型由人工区分字面量和返回类型不明显的方法调用
+# Distinguish built-in types manually: literals versus method calls whose return type is not obvious
 csharp_style_var_for_built_in_types = true:none
 csharp_style_var_when_type_is_apparent = true:suggestion
 csharp_style_var_elsewhere = false:suggestion
 csharp_preserve_single_line_statements = false
 
-# 格式问题提示，命名不规范警告。已有项目先核对构建中的警告升级策略。
+# Formatting issues are suggestions; naming violations are warnings. For existing projects, first check the warning promotion policy in the build.
 dotnet_diagnostic.IDE0055.severity = suggestion
 dotnet_diagnostic.IDE1006.severity = warning
 

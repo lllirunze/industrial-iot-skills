@@ -1,32 +1,32 @@
-# 一个属性怎样成为可信状态
+# How one property becomes trusted state
 
-把模型（有哪些属性、单位和能力）、实例（哪一台）、绑定（谁从哪个点位采集）分开。IP、显示名和场景节点不是资产主键。区分「设备属于某仓」与「任务暂时占用某仓」；关系有生效区间，换机不继承旧机身份。
+Separate the model (which properties, units, and capabilities exist), the instance (which physical unit), and the binding (who collects from which point). IP address, display name, and scene node are not asset primary keys. Distinguish "the device belongs to a warehouse" from "a task temporarily occupies a warehouse"; relationships have validity intervals, and replacing a machine does not inherit the old machine's identity.
 
-离线样本，不是生产协议：
+Offline sample, not a production protocol:
 
 ```json
 {"site":"A","asset":"D1","property":"Position","value":12.3,"unit":"m","quality":"Good","source":"sim","session":"b7","sequence":105,"observedAt":"2026-01-01T08:00:00Z","receivedAt":"2026-01-01T08:00:01Z","mappingVersion":2,"mode":"Simulation"}
 ```
 
-1. 验证来源与实例绑定。源时间缺失就留空，另记采集时间、接收时间和时钟可信度。分别定义画面允许延迟、控制所需最大年龄与多信号时间差，不用刷新率代替时效。
-2. 同一来源、会话、流和属性内按序推进。105 重复不推进；104 晚到只补历史。新会话先确认切换，不能拿新序号 1 和旧 105 比大小。无序号时说明能证明的顺序范围。
-3. 分开存最新质量、最后有效值和有效时间。106 坏帧后显示「上次 12.3 m，当前无效」，不改为零；同帧独立有效的告警仍处理。即使不再收帧也按时钟过期；心跳不刷新位置。依赖过期时计算结果标未知。
-4. 实测只由合格观测更新，长期期望配置需确认版本，预测、插值、回放各用独立视图。一次启动不是可自动同步的期望值。仿真与生产隔离凭据和写入端，不靠一个模式字段。
+1. Validate the source and instance binding. If the source time is missing, leave it blank and separately record the collection time, receive time, and clock trustworthiness. Define the allowed display latency, the maximum age required for control, and the maximum time skew between multiple signals separately; do not substitute refresh rate for timeliness.
+2. Advance in order within the same source, session, stream, and property. A duplicate 105 does not advance; a late 104 only backfills history. For a new session, confirm the switch first; do not compare the new sequence 1 with the old 105. When there are no sequence numbers, state the scope of ordering that can be proven.
+3. Store the latest quality, the last valid value, and the validity time separately. After bad frame 106, display "last 12.3 m, currently invalid" and do not replace the value with zero; alarms that are independently valid in the same frame are still processed. Even if no more frames arrive, expire the value according to the clock; a heartbeat does not refresh the position. When a result depends on an expired value, mark that result as unknown.
+4. Actual measurements are updated only by qualified observations; long-term desired configuration requires version confirmation; prediction, interpolation, and playback each use a separate view. A start command is not a desired value that can be synchronized automatically. Isolate simulation from production by credentials and write endpoints, not by a mode field.
 
-三维坐标由场景映射维护：两点定方向和比例，第三点独立验误差，保留当时的映射版本。订阅时用带版本快照衔接增量，缺序重取。退出回放重载实时快照，不能把最后一帧当现场。
+The 3D coordinates are maintained by the scene mapping: two points determine direction and scale, a third point independently verifies the error, and the mapping version in effect at the time is retained. On subscription, use a versioned snapshot to bridge incremental updates; if a sequence is missing, fetch again. When leaving playback, reload the real-time snapshot; never treat the last frame as the current field state.
 
-**验收**：用可控时钟先送有效零值，再送缺测，再只送心跳。界面应能区分零、缺测和过期，任务模块不得从中推断停车。
+**Acceptance**: Using a controllable clock, first send a valid zero value, then a missing measurement, and then heartbeats only. The UI should distinguish zero, missing, and expired, and the task module must not infer from these that the equipment has stopped.
 
-## 断线后按现场和属性决定显示方式
+## Decide what to display after disconnection by site and property
 
-默认保留最后可信值和原采样时间，标明离线或当前无效。按现场用途逐项调整。例如三维看板可保留最后位置并显示离线标记，速度栏可显示“--”，避免把旧速度当成仍在运动。没有可信记录时显示未知。无论采用哪种展示，失效值都不能作为新启动的依据。
+By default, retain the last trusted value and its original sampling time, and mark the value offline or currently invalid. Adjust this item by item according to its on-site use. For example, a 3D dashboard may retain the last position with an offline marker, while a speed field may show "--" to avoid treating stale speed as continued motion. When there is no trusted record, show unknown. Regardless of the display choice, an invalid value must never be used as the basis for a new start.
 
-用同一设备的位置样本依次核对默认展示。表中时间为采样时间。
+Use position samples from the same device to check the default display in sequence. The times in the table are sampling times.
 
-| 输入 | 期望显示 |
+| Input | Expected display |
 |---|---|
-| 10:30:20 收到有效位置 12.3 m | 当前 12.3 m，采样于 10:30:20 |
-| 断线 | 离线，上次 12.3 m，仍为 10:30:20 |
-| 重连后只收到心跳 | 通信恢复，位置待更新，保留原值与时间 |
-| 旧会话的 11 m 迟到，随后新会话报告位置缺测 | 拒绝旧值覆盖。当前缺测，上次仍为 12.3 m、10:30:20 |
-| 10:31:05 收到本机新会话的有效位置 0 m | 当前 0 m，采样于 10:31:05，其他属性各自判断 |
+| Valid position 12.3 m received at 10:30:20 | Current 12.3 m, sampled at 10:30:20 |
+| Disconnection | Offline, last 12.3 m, still at 10:30:20 |
+| After reconnection, only a heartbeat is received | Communication restored, position pending update, original value and time retained |
+| The old session's 11 m arrives late, then the new session reports a missing position | Reject the overwrite by the old value. The current value is missing; the last remains 12.3 m at 10:30:20 |
+| Valid 0 m received at 10:31:05 from the local new session | Current 0 m, sampled at 10:31:05, with each other property evaluated separately |

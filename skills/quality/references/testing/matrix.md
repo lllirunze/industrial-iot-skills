@@ -1,24 +1,24 @@
-# 回归矩阵：同时断言发生与未发生
+# Regression matrix: assert both what happens and what does not
 
-先核对隔离配置。用假驱动分别记录每台设备的动作意图、写入次数和反馈；保留状态与占用的全过程，避免漏掉“释放后又抢回”。区分周期帧、动作触发和机械完成次数。没有完整观察窗口时，不声称零次。
+First verify the isolation configuration. Use fake drivers to record each device's action intent, write count, and feedback separately; keep the full history of state and occupancy so that "released and then re-acquired" is not missed. Distinguish periodic frames, action triggers, and mechanical completion counts. Without a complete observation window, do not claim zero occurrences.
 
-**正向基线**：用已知合法样本从只读观测走到模拟受理、写入、匹配接受、独立完成反馈、一次结算、按规则释放，再来一单。每一段按项目契约取证；若回显只代表接受，不能用它模拟完成。
+**Positive baseline**: Use a known-valid sample to go from read-only observation through simulated acceptance, write, matching acceptance, independent completion feedback, one settlement, and release per the rules, then process another order. Gather evidence for each segment per the project contract; if an echo only means acceptance, do not use it to simulate completion.
 
-| 分层 | 改动一个条件 | 必须观察到的结果 |
+| Layer | Change one condition | Result that must be observed |
 |---|---|---|
-| 读链路 | 用假 TCP 和 MQTT 替身传入 D03 的 12.3 m 样本，再补入较早采样 | 只展示时观测写库为零，REST 当前值仍为 12.3 m。另测要求保留两条采样的场景，历史可查两条。均无命令发布或 PLC 写入 |
-| SignalR | 模拟 D03 授权与未授权连接、快照 41 晚于推送 42、历史补录和业务事务回滚 | 仅获准连接收到内存快照变化，旧快照不覆盖新版。历史补录不触发实时推送，已回滚的业务变化不推送，重连不触发命令 |
-| 命令链路 | 模拟 REST 受理、MQTT 发布和 Edge 本机写入，逐段暂停回执 | 202 仅证明受理，状态查询只展示已提交证据。Edge 写入回执尚未到达时后端不得跳到 WrittenLocally |
-| 协议 | 用独立给定字节校验正反向、零点、缺字段、越界、拆包粘包、断线残帧 | 单位只换算一次；不完整帧不推进；下一合法帧可解析。仅自编自解往返不足以证明倍率正确 |
-| 状态 | 失联到期后补传旧位置；停止期间收到完成，再重复回执 | 过期不授权，旧帧不覆盖新值，不派下一步、不重复结算，保留授权停止路径 |
-| 分类补传 | 模拟断网期间报警发生又解除，Edge 进程不退出，仅重建 MQTT 会话，重复补传事件和旧采样 | 内存缓存跨会话保留，报警起止时间保留且只有一条记录；普通状态恢复最新全量快照，历史按需补录，不触发动作 |
-| 断网缓存（实现后再验） | 容量设为 2，依次尝试缓存 A、B、C | 保留 A、B，拒绝 C；不覆盖旧项，不阻塞 PLC 通信和安全处置 |
-| 内存丢失 | 同一场景改为补传前重启 Edge，清空进程内存，保留 Backend 已提交记录 | 不虚构丢失的报警和回执，不用当前快照补造历史。缺少完成证据时任务待核对，保留占用，无重发或续作 |
-| 中断 | 第 3/10 步已开始，第 4 步已排队；模拟上级失联、PLC 正常且获准完成第 3 步，重连后重复补传步骤结果 | 第 3 步只结算一次，第 4 步写入为零。证据不足待核对；确认中途终止且目标未达成才记失败。另测整单完成证据充分才记已完成。均不凭终态释放占用 |
-| 替代任务 | 模拟重启、旧消息到达，再模拟中控核实安全后按剩余量手动建单 | 人工操作前新单与草稿均为零，无原单续作入口。人工创建使用新任务号，建单不等于启动；联锁或占用不明时启动写入为零 |
-| 消息 | MQTT 重复、丢失、乱序、重连后过期投递；切换会话再收旧反馈 | 订阅不叠加；未匹配不推进，超时待核对，既不漏报未知也不补发旧启动 |
-| 并发 | 用屏障让两个实例同时申请同仓，异仓设相同位置，旧所有者迟到释放 | 同仓至多一方获准；异仓数据不变；旧版本释放失败，无额外指令 |
-| 持久化 | 插入失败、提交未发布、发出未记结果分别中断 | 回滚缓存不变；已提交意图可查；发送结果未知先对账，不自动重发 |
-| 升级 | 在隔离库重复初始化、制造种子键冲突、升级后演练回退 | 无重复记录或静默覆盖；冲突可定位；回退后核对业务键、数据量与在途状态 |
+| Read path | Feed D03's 12.3 m sample through fake TCP and MQTT stand-ins, then add an earlier sample | When only displaying, the observation store write count is zero and the REST current value remains 12.3 m. Also test a scenario requiring both samples to be kept: history can query both. Neither case publishes a command or writes to the PLC |
+| SignalR | Simulate D03 authorized and unauthorized connections, snapshot 41 arriving after push 42, historical backfill, and business transaction rollback | Only authorized connections receive in-memory snapshot changes, and an old snapshot does not overwrite a newer version. Historical backfill does not trigger real-time pushes, rolled-back business changes are not pushed, and reconnection does not trigger commands |
+| Command path | Simulate REST acceptance, MQTT publication, and Edge local write, pausing the receipt at each stage | 202 only proves acceptance; the status query shows only committed evidence. While the Edge write receipt has not yet arrived, the backend must not jump to WrittenLocally |
+| Protocol | Use independently supplied bytes to check both directions, zero point, missing fields, out-of-range values, split and coalesced packets, and residual frames after a disconnect | Units are converted only once; incomplete frames do not advance; the next valid frame can be parsed. A round trip using only self-encoded and self-decoded data is not enough to prove the scaling factor is correct |
+| State | After the disconnection expiry, retransmit an old position; receive completion during a stop, then repeat the receipt | Expired data grants no authorization, old frames do not overwrite new values, no next step is dispatched, settlement is not repeated, and the authorized stop path is preserved |
+| Classified retransmission | Simulate an alarm occurring and clearing during a network outage, with the Edge process not exiting and only the MQTT session rebuilt, then repeatedly retransmit the event and old samples | The in-memory cache is retained across sessions; the alarm start and end times are preserved with only one record; ordinary state restores the latest full snapshot, history is backfilled on demand, and no action is triggered |
+| Offline cache (verify after implementation) | Set capacity to 2 and try caching A, B, then C in order | A and B are kept and C is rejected; old items are not overwritten; PLC communication and safety handling are not blocked |
+| Memory loss | Change the same scenario to restart Edge before retransmission, clearing process memory while keeping records already committed by the Backend | Lost alarms and receipts are not fabricated, and the current snapshot is not used to reconstruct history. When completion evidence is missing, the task awaits reconciliation, occupancy is retained, and there is no resend or resumption |
+| Interruption | Step 3 of 10 has started and step 4 is queued; simulate the upstream connection dropping, with the PLC healthy and permitted to complete step 3, then retransmit the step results repeatedly after reconnection | Step 3 is settled only once, and step 4 has zero writes. With insufficient evidence, await reconciliation; record a failure only after confirming mid-way termination and an unmet target. Also test that the whole order is marked complete only when completion evidence is sufficient. In neither case is occupancy released based on a terminal state |
+| Replacement task | Simulate a restart and an old message arriving, then simulate control-room personnel manually creating an order for the remaining quantity after confirming safety | Before manual action, new orders and drafts are both zero, with no entry point for resuming the original order. Manual creation uses a new task number; creating an order is not the same as starting it; when interlocks or occupancy are unclear, startup writes are zero |
+| Messages | MQTT duplicates, loss, reordering, and expired delivery after reconnection; switch sessions and receive old feedback | Subscriptions do not accumulate; unmatched messages do not advance the stage; timeouts await reconciliation; an unknown message is not left unreported, and an old start is not resent |
+| Concurrency | Use a barrier to make two instances request the same warehouse at the same time, set the same position in a different warehouse, and have the old owner release late | At most one side is granted the same warehouse; data for the other warehouse is unchanged; the old version's release fails; no extra command is issued |
+| Persistence | Interrupt at insertion failure, committed but not published, and sent but result not recorded, separately | Rollback leaves the cache unchanged; committed intent can be queried; when the send result is unknown, reconcile first and do not resend automatically |
+| Upgrade | Repeatedly initialize an isolated database, create seed-key conflicts, and rehearse rollback after the upgrade | No duplicate records or silent overwrites; conflicts are locatable; after rollback, check business keys, data volume, and in-flight state |
 
-例如 .NET 可用 `TimeProvider` 控制到期前后，不用固定休眠碰运气。轻量替身不能证明锁和隔离级别，另用同引擎测试库验证。按变更风险先选必要行，再分期扩大长稳、容量和版本组合；记录命令、实际计数和未跑项。
+For example, in .NET, use `TimeProvider` to control before and after expiry instead of relying on fixed sleeps and luck. Lightweight fakes cannot prove locks and isolation levels; validate those separately against a test database of the same engine. Based on change risk, start with the necessary rows, then expand long-run stability, capacity, and version combinations in stages; record the commands, actual counts, and items not run.

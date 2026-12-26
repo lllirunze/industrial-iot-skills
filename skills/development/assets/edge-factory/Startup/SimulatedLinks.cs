@@ -1,6 +1,6 @@
 namespace Edge.Startup;
 
-/// <summary>模拟 TCP 和 MQTT 的就绪状态，不建立网络连接。</summary>
-/// <param name="TcpReady">是否允许模拟采集。</param>
-/// <param name="MqttReady">是否允许模拟上报。</param>
+/// <summary>Simulates TCP and MQTT readiness without opening network connections.</summary>
+/// <param name="TcpReady">Whether simulated collection is allowed.</param>
+/// <param name="MqttReady">Whether simulated reporting is allowed.</param>
 public sealed record SimulatedLinks(bool TcpReady, bool MqttReady);

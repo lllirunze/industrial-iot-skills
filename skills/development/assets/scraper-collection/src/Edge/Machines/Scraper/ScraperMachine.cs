@@ -3,15 +3,17 @@ using Edge.Machines.Scraper.Protocol;
 
 namespace Edge.Machines.Scraper;
 
-/// <summary>维护单台刮板机的离线链速快照。</summary>
-/// <param name="deviceId">本机绑定的设备编号，用于过滤其他设备的观测。</param>
+/// <summary>Maintains the offline chain-speed snapshot for a single scraper.</summary>
+/// <param name="deviceId">Device ID bound to this machine, used to filter observations from other devices.</param>
 public sealed class ScraperMachine(string deviceId)
 {
     private ScraperState _state = new(deviceId, null, 0);
 
-    /// <summary>在单线程回放中更新本机快照，忽略其他设备的报文。</summary>
-    /// <param name="sourceId">由采集入口提供的设备编号。</param>
-    /// <param name="payload">按教学协议解码的链速载荷。</param>
+    /// <summary>
+    /// Updates this machine's snapshot during single-threaded replay and ignores frames from other devices.
+    /// </summary>
+    /// <param name="sourceId">Device ID supplied by the collection entry point.</param>
+    /// <param name="payload">Chain-speed payload decoded with the teaching protocol.</param>
     public void Observe(string sourceId, ReadOnlySpan<byte> payload)
     {
         if (_state.DeviceId != sourceId)
@@ -22,10 +24,12 @@ public sealed class ScraperMachine(string deviceId)
         _state = new ScraperState(sourceId, ScraperV1.DecodeSpeed(payload), _state.Version + 1);
     }
 
-    /// <summary>将链速标为失效，保留上次读数和采样版本。</summary>
+    /// <summary>Marks the chain speed stale while keeping the last reading and sample version.</summary>
     public void MarkDisconnected() => _state = _state with { IsStale = true };
 
-    /// <summary>返回当前只读快照，使用链速前应检查其有效性。</summary>
-    /// <returns>本机最近一次观测和有效性标记，未采样时版本为零。</returns>
+    /// <summary>Returns the current read-only snapshot; check its validity before using the chain speed.</summary>
+    /// <returns>
+    /// The most recent observation and validity flag for this machine; version is zero before any sample.
+    /// </returns>
     public ScraperState GetSnapshot() => _state;
 }

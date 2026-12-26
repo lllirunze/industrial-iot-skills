@@ -1,143 +1,143 @@
-# 先明确谁能写，再决定如何提交
+# First establish who may write, then decide how to commit
 
-团队当前优先为新 Backend 选用 SqlSugar。已有项目沿用原有 ORM 和数据库方言，避免为统一选型迁移已有实现。此约定仅用于业务项目，安装技能无需引入 ORM。
+The team currently prefers SqlSugar for new Backend projects. Existing projects keep their existing ORM and database dialect; do not migrate existing implementations merely to unify the technology choice. This convention applies only to business projects; installing skills does not require introducing an ORM.
 
-- 普通业务表先用设备查询验证实体映射、参数绑定和生成的 SQL。多步写入核对事务归属、受影响行数和失败回滚。
-- TimescaleDB 超表、时间桶聚合和批量写入按实际需求核对所选组件与数据库版本。在隔离库验证之前，不假定 ORM 自动支持扩展功能。表达复杂查询有困难时，先在现有数据访问层评估参数化 SQL，避免仅为一条查询增加第二套 ORM。
+- For ordinary business tables, first verify entity mapping, parameter binding, and generated SQL through device queries. For multi-step writes, verify transaction ownership, affected row counts, and rollback on failure.
+- For TimescaleDB hypertables, time-bucket aggregation, and bulk writes, verify the selected component and database version against actual requirements. Until verified in an isolated database, do not assume the ORM automatically supports extension features. If a complex query is hard to express, first evaluate parameterized SQL in the existing data access layer, rather than adding a second ORM for a single query.
 
-## 新项目的表名与列名
+## Table and column names in new projects
 
-团队约定新项目的 PostgreSQL 表名和列名使用小写下划线（`snake_case`），C# 类型与属性保留 PascalCase。例如 `MachineTaskEntity` 映射到 `machine_task`，`DeviceId` 映射到 `device_id`。不要把 C# 的 `DeviceId` 直接作为未加引号的 SQL 列名，PostgreSQL 会将其折叠为 `deviceid`，不会自动补下划线。
+The team convention is that PostgreSQL table and column names in new projects use lowercase snake_case (`snake_case`), while C# types and properties remain PascalCase. For example, `MachineTaskEntity` maps to `machine_task`, and `DeviceId` maps to `device_id`. Do not use the C# `DeviceId` directly as an unquoted SQL column name: PostgreSQL folds it to `deviceid` and does not automatically insert underscores.
 
-优先复用项目已验证的 SqlSugar 命名映射；没有统一映射时，可在实体类上用 `[SugarTable("machine_task")]`，在属性上用 `[SugarColumn(ColumnName = "device_id")]`。核对生成的 SQL 是否命中实际表和列。已有项目沿用现有数据库契约，不为统一命名迁移旧表。
+Prefer reusing the project's proven SqlSugar naming mappings. If there is no shared mapping, you can use `[SugarTable("machine_task")]` on the entity class and `[SugarColumn(ColumnName = "device_id")]` on the property. Verify that the generated SQL hits the actual table and columns. Existing projects keep their existing database contract; do not migrate old tables merely to unify naming.
 
-**所有业务表和每一列都必须有中文数据库注释**，包括公共字段和时序表。表注释说明用途，列注释说明含义，涉及物理量、状态码或缺测时注明单位、取值含义或缺测约定。C# 中文 XML 注释照常维护，不能代替数据库注释。SqlSugar 建表时可用 `TableDescription` 和 `ColumnDescription`；迁移脚本可用 `COMMENT ON TABLE` 和 `COMMENT ON COLUMN`。在隔离库核对实际表和列的注释，不能只检查实体特性。
+**Every business table and every column must have an English database comment**, including shared fields and time-series tables. Table comments describe the purpose; column comments describe the meaning. When physical quantities, status codes, or missing measurements are involved, specify units, value meanings, or missing-data conventions. C# XML comments are maintained as usual and cannot replace database comments. With SqlSugar table creation, use `TableDescription` and `ColumnDescription`; migration scripts can use `COMMENT ON TABLE` and `COMMENT ON COLUMN`. Verify the comments on actual tables and columns in an isolated database; do not check only the entity attributes.
 
-## 枚举按稳定的英文字符串存储
+## Store enums as stable English strings
 
-新项目在 C# 中使用枚举，数据库存英文字符串。例如 `MachineTaskStatus.Running` 在 `task_status` 列存为 `Running`，不存整数 `1` 或中文 `运行中`。中文含义写入列注释，例如 `任务状态：Pending 待执行，Running 运行中，Completed 已完成，Failed 失败`。
+New projects use enums in C# and store English strings in the database. For example, `MachineTaskStatus.Running` is stored in the `task_status` column as `Running`, not as the integer `1` or a localized display label such as “running”. Write the meaning into the column comment, for example `Task status: Pending - awaiting execution, Running - running, Completed - completed, Failed - failed`.
 
-优先复用项目已有的 SqlSugar 字符串映射。存储值是持久化契约，重命名 C# 成员不能悄悄改变历史值。已有整数列不自动迁移。离线验证时，在隔离库写入 `Running`，直接查列值并通过 ORM 读回枚举；遇到未知值不能默认为待执行。
+Prefer reusing the project's existing SqlSugar string mapping. Stored values are a persistence contract; renaming a C# member must not silently change historical values. Existing integer columns are not migrated automatically. In offline verification, write `Running` in an isolated database, query the column value directly, and read the enum back through the ORM; an unknown value must not default to pending.
 
-## 普通业务表默认用数据库自增主键
+## Ordinary business tables default to database-generated identity keys
 
-新项目的 PostgreSQL 普通业务表默认用 `id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY`，C# 对应 `long Id`。由数据库分配主键，插入时不传 `id`，不要用 `MAX(id) + 1`。设备编号、任务编号等业务标识独立维护，按业务范围约束唯一性，不用自增主键替代跨端关联号。
+New projects' ordinary PostgreSQL business tables use `id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY` by default, with `long Id` in C#. Let the database assign the primary key; do not pass `id` on insert, and do not use `MAX(id) + 1`. Maintain business identifiers such as device numbers and task numbers independently, enforce uniqueness within the business scope, and do not use the auto-increment primary key as a cross-end correlation ID.
 
-已有表沿用原主键。TimescaleDB 超表需按分区列设计主键和唯一约束，不直接套用单列 `id` 主键。离线验证时，在隔离库连续插入两条不同任务，检查数据库生成的主键互异，按任务编号能查回对应记录；不要求主键连续无缺口。
+Existing tables keep their original primary keys. TimescaleDB hypertables must design primary keys and unique constraints around the partitioning column; do not directly apply a single-column `id` primary key. In offline verification, insert two different tasks consecutively in an isolated database, check that the database-generated primary keys differ, and verify that the corresponding record can be retrieved by task number; primary keys are not required to be consecutive with no gaps.
 
-## 普通业务表的公共字段
+## Shared fields for ordinary business tables
 
-新项目的普通业务表默认保留四个公共字段：`id`（自增主键）、`create_time`（记录创建时间）、`update_time`（记录修改时间）、`is_deleted`（预留逻辑删除标志，`boolean NOT NULL DEFAULT false`）。`create_by`、`update_by`、`remark` 按需添加。
+New projects' ordinary business tables keep four shared fields by default: `id` (identity primary key), `create_time` (record creation time), `update_time` (record modification time), and `is_deleted` (reserved soft-delete flag, `boolean NOT NULL DEFAULT false`). Add `create_by`, `update_by`, and `remark` as needed.
 
-**抽象基类 `BaseEntity` 只声明这四个属性及其映射。** 普通实体直接继承，例如 `MachineEntity : BaseEntity`。仅部分表需要的属性放在具体实体中，不扩充基类，也不增加中间继承层。缺少任一公共字段或主键策略不同的表独立定义实体，不为继承而补列。
+**The abstract base class `BaseEntity` declares only these four properties and their mappings.** Ordinary entities inherit from it directly, for example `MachineEntity : BaseEntity`. Properties needed only by some tables stay in the concrete entity; do not extend the base class or add intermediate inheritance layers. Tables missing any shared field or using a different primary key strategy define their own entities; do not add columns for the sake of inheritance.
 
 ```csharp
-/// <summary>普通业务表共用的主键和记录时间。</summary>
+/// <summary>Shared primary key and record timestamps for ordinary business tables.</summary>
 public abstract class BaseEntity
 {
-    [SugarColumn(ColumnName = "id", ColumnDescription = "自增主键", IsPrimaryKey = true, IsIdentity = true)]
+    [SugarColumn(ColumnName = "id", ColumnDescription = "Identity primary key", IsPrimaryKey = true, IsIdentity = true)]
     public long Id { get; set; }
 
-    [SugarColumn(ColumnName = "create_time", ColumnDescription = "记录创建时间")]
+    [SugarColumn(ColumnName = "create_time", ColumnDescription = "Record creation time")]
     public DateTime CreateTime { get; set; }
 
-    [SugarColumn(ColumnName = "update_time", ColumnDescription = "记录最后修改时间")]
+    [SugarColumn(ColumnName = "update_time", ColumnDescription = "Record last modified time")]
     public DateTime UpdateTime { get; set; }
 
-    [SugarColumn(ColumnName = "is_deleted", ColumnDescription = "逻辑删除标志（预留），默认为否")]
+    [SugarColumn(ColumnName = "is_deleted", ColumnDescription = "Soft-delete flag (reserved), defaults to false")]
     public bool IsDeleted { get; set; }
 }
 ```
 
-`IsDeleted` 仅作预留，不默认启用全局查询过滤器，也不改变现有删除行为。验证新表的数据库默认值和新增记录均为 `false`；C# 的 `bool` 默认值不能代替数据库默认约束。
+`IsDeleted` is reserved only; do not enable a global query filter by default, and do not change existing deletion behavior. Verify that both the database default and newly inserted records for new tables are `false`; the C# `bool` default cannot replace the database default constraint.
 
-**由 SqlSugar AOP 统一维护记录时间。** 在 Backend 的 SqlSugar 初始化处复用或注册 `DataExecuting` 处理逻辑，仅处理 `BaseEntity` 的时间属性。新增时用同一时刻填写 `CreateTime` 和 `UpdateTime`；更新时只刷新 `UpdateTime`，并从更新列中排除 `CreateTime`，不能只靠回调不赋值来保护原值。Service 不重复赋值，也不采信请求传入的记录时间。记录时间不能代替现场采样时间或报警发生时间。
+**SqlSugar AOP maintains record times centrally.** Reuse or register `DataExecuting` handling logic where Backend initializes SqlSugar, and handle only the time properties of `BaseEntity`. On insert, set `CreateTime` and `UpdateTime` to the same instant; on update, refresh only `UpdateTime` and exclude `CreateTime` from the updated columns; not assigning it in the callback alone is not enough to protect the original value. Services do not assign the record times again, nor do they trust record times passed in a request. Record times cannot replace field sampling times or alarm occurrence times.
 
-在隔离库新增设备台账，核对两列时间一致；稍后修改名称并回查，确认 `id` 和 `create_time` 不变，`update_time` 已刷新。按项目实际使用的写入方式分别检查生成的 SQL 和落库结果。不要假定批量写入、表达式更新或原生 SQL 都会触发同一回调；未覆盖的路径由 Repository 在对应写入语句中补齐规则。时序样本按采集契约设计，不套用普通业务表模板。
+In an isolated database, add a device registry record and verify that the two times are identical; then modify the name and read it back, confirming that `id` and `create_time` are unchanged and `update_time` has been refreshed. Check the generated SQL and the persisted result separately for each write method the project actually uses. Do not assume bulk writes, expression updates, or raw SQL all trigger the same callback; for uncovered paths, the Repository must add the rules to the corresponding write statement. Design time-series samples according to the collection contract; do not apply the ordinary business table template.
 
-## 禁止物理外键
+## Physical foreign keys are prohibited
 
-团队硬性约定：所有表只用逻辑关联。手写 DDL、SqlSugar Code First 和迁移脚本均不得生成 `FOREIGN KEY`、列级 `REFERENCES` 或数据库级联操作。检查最终生成的 SQL，不只看实体定义。已有库发现外键时报告影响，不擅自删约束。
+Team hard rule: all tables use logical associations only. Hand-written DDL, SqlSugar Code First, and migration scripts must not generate `FOREIGN KEY`, column-level `REFERENCES`, or database-level cascade operations. Inspect the final generated SQL, not just the entity definitions. If an existing database contains foreign keys, report the impact; do not remove constraints without authorization.
 
-例如 `machine_task.device_id` 关联 `machine.device_id`，不建物理外键。创建任务时由 Service 通过 Repository 核对设备存在且归属正确；删除设备前检查有效引用。并发创建与删除要在双方事务中采用一致的锁定或并发控制策略，避免先查后写留下孤立任务。验证有效设备可建单、不存在的设备不能建单、仍被引用的设备不能直接删除。
+For example, `machine_task.device_id` references `machine.device_id` without a physical foreign key. When creating a task, the Service checks through the Repository that the device exists and belongs to the right place; before deleting a device, check for active references. Concurrent creation and deletion must use a consistent locking or concurrency-control strategy in both transactions to avoid a check-then-write race leaving orphan tasks. Verify that a valid device can create an order, a nonexistent device cannot, and a device still referenced cannot be deleted directly.
 
-## 业务模块独立设置 Repository 层
+## Business modules have their own Repository layers
 
-- **简单查询** 例如 Service 调用 `await deviceRepository.GetById(id)`。自定义仓储方法不加 `Async` 后缀，内部仍异步调用 SqlSugar 原有 API。仓储返回已读取的结果，不将查询构造器返回给 Service，也不重复封装一套通用 CRUD 框架。
-- **已有项目的多步写入** 仅当旧契约要求位置历史与已有快照表一起提交时，Service 才为这两项写入划定事务范围。仓储在同一连接和事务内追加历史、条件更新快照，各步骤不独立提交。事务成功后才通知下游。旧样本仅追加历史属于正常结果。
-- **验证** 在隔离库中按编号查询已知设备和不存在的设备。再让第二步写入抛出异常，检查第一步追加的历史也已回滚、原快照未变、未推送未提交数据。存储替身只能验证调用顺序，实际回滚需要数据库测试。
+- **Simple queries** such as a Service calling `await deviceRepository.GetById(id)`. Custom repository methods do not take an `Async` suffix; internally they still call SqlSugar's existing APIs asynchronously. Repositories return already-fetched results, do not return query builders to Services, and do not wrap another generic CRUD framework.
+- **Multi-step writes in existing projects**: only when the old contract requires position history and an existing snapshot table to be committed together does the Service define the transaction scope for these two writes. The repository appends history and conditionally updates the snapshot on the same connection and transaction; steps do not commit independently. Notify downstream only after the transaction succeeds. In the old sample, appending only to history is the normal outcome.
+- **Verification**: in an isolated database, query a known device and a nonexistent device by ID. Then make the second write throw an exception and check that the first appended history also rolled back, the original snapshot is unchanged, and no uncommitted data was pushed. Storage doubles can only verify call order; actual rollback requires a database test.
 
-## Backend 维护 PostgreSQL 与 TimescaleDB
+## Backend owns PostgreSQL and TimescaleDB
 
-新项目默认在同一 PostgreSQL 数据库中使用 TimescaleDB 扩展。由 Backend 的业务用例决定写什么，模块内的 Repository 负责参数化读写并按需调用 Mapper，`Persistence` 负责连接、ORM 注册与事务支持。Edge 只通过 MQTT 上报，前端和 Unity 通过 REST 查询、通过 SignalR 接收更新，均不直连数据库。沿用既有数据库布局，建表前核对扩展版本和 Code First 支持方式。
+New projects use the TimescaleDB extension in the same PostgreSQL database by default. Backend business use cases decide what to write; Repositories within the module handle parameterized reads and writes and call Mappers as needed; `Persistence` handles connections, ORM registration, and transaction support. Edge reports only over MQTT; the frontend and Unity query via REST and receive updates via SignalR; neither connects to the database directly. Keep the existing database layout, and verify the extension version and Code First support approach before creating tables.
 
-| 用途 | 建议存储 | 读写规则 |
+| Purpose | Recommended storage | Read/write rules |
 |---|---|---|
-| 台账、绑定、任务、命令和占用 | PostgreSQL 普通表 | 按业务标识和版本更新。回执关联命令后才能推进，不能从历史曲线推断动作完成 |
-| Edge 本机状态 | Machine 内存 | 保存本次运行的观测与质量，重启时等待新观测。连接会话由通信服务重新建立 |
-| Backend 实时查询 | `MachineManager` 内存快照 | REST 和 SignalR 共用同一版本，保留最后有效值、原采样时间和最新质量，不另建当前状态表 |
-| 历史观测 | TimescaleDB [超表](https://www.tigerdata.com/docs/learn/hypertables/understand-hypertables) | 保存设备、属性、数值、单位、质量、会话、序号、采样时间与接收时间。明确时间分区依据，缺采样时间时不能将接收时间冒充采样时间 |
+| Device registries, bindings, tasks, commands, and occupancy | Ordinary PostgreSQL tables | Update by business identifier and version. Advance only after a receipt is correlated with the command; do not infer action completion from historical curves |
+| Edge local state | Machine in memory | Hold observations and quality from the current run; wait for new observations after restart. The communication service re-establishes the connection session |
+| Backend real-time queries | `MachineManager` in-memory snapshot | REST and SignalR share the same version, retaining the last valid value, original sampling time, and latest quality; do not create a separate current-state table |
+| Historical observations | TimescaleDB [hypertables](https://www.tigerdata.com/docs/learn/hypertables/understand-hypertables) | Store device, property, value, unit, quality, session, sequence, sampling time, and receive time. Define the time partition basis explicitly; without a sampling time, do not pass off the receive time as the sampling time |
 
-**历史保存默认关闭。** 新项目默认不保存任何观测历史，只维护内存实时状态。项目明确提出历史曲线、追溯或分析需求时，才按具体设备和属性增加保存；不提前做“按属性配置是否保存”的配置系统，也不默认逐帧入库或定时保存全部快照。没有留存需求时，实时查询和推送不依赖数据库写入。任务、命令、占用和报警等必要业务记录仍按各自的事务规则保存。
+**History storage is off by default.** New projects store no observation history by default and keep only in-memory real-time state. Only when a project explicitly requests history curves, traceability, or analysis should storage be added for specific devices and properties; do not build in advance a configuration system for “whether to store each property”, and do not store every frame or save all snapshots periodically by default. When there is no retention requirement, real-time queries and pushes do not depend on database writes. Necessary business records such as tasks, commands, occupancy, and alarms are still stored under their respective transaction rules.
 
-**断线展示** 默认对外提供最后可信值、原采样时间和当前质量。按现场约定，某些属性可在实时视图中显示未知。不要清零持久化记录，也不要用重连时间覆盖采样时间。各属性收到新鲜有效的观测后分别恢复实时标记。
+**Disconnected display** exposes the last trusted value, original sampling time, and current quality by default. Under site agreements, some properties may appear unknown in the real-time view. Do not zero out persisted records or overwrite the sampling time with the reconnection time. Restore the live flag for each property separately once a fresh, valid observation arrives for it.
 
-**重启验证** 只展示位置时，输入 12.3 米，检查实时查询和推送可见、观测写库次数为零。清空内存后实时位置未知。若另有历史留存需求，可按需查询最近可信样本，显示“上次 12.3 米，等待新观测”，不刷新原采样时间。仅有心跳不恢复实时值。收到绑定正确且有效的新观测 0 米后，实时值变为 0 米，迟到的历史查询结果不能覆盖它。
+**Restart verification**: when only position is displayed, enter 12.3 m and verify that the real-time query and push show it and that the number of observation writes to the database is zero. After clearing memory, the real-time position is unknown. If history retention is separately required, query the most recent trusted sample as needed and display “Last 12.3 m, waiting for a new observation” without refreshing the original sampling time. A heartbeat alone does not restore the live value. After a new observation of 0 m arrives with the correct binding and valid quality, the live value becomes 0 m; late history query results must not overwrite it.
 
-**需要历史曲线时**，复用[装船机观测样本](../messaging/receipts.md)。本例约定保留 D03 的臂架伸长量样本。时间可信时按 UTC 采样时间查询，按站点、设备、属性及左闭右开区间过滤，按时间排序，限制单次返回条数。先支持原始样本查询，有统计需求再按时间桶聚合，缺测不参与有效值平均。
+**When history curves are needed**, reuse the [ship loader observation sample](../messaging/receipts.md). In this example, retain D03's boom extension samples. When times are trustworthy, query by UTC sampling time, filter by site, device, property, and a left-closed, right-open interval, sort by time, and limit the number of rows returned per request. First support raw sample queries; add time-bucket aggregation once statistical requirements arise. Missing measurements do not participate in valid-value averages.
 
-离线断言用序号 105 的 12.3 m 样本，当前查询与包含该时刻的历史查询均应返回 12.3 m。再补入同会话较早的 104 样本，历史可见两条，当前仍为 105。仅验证用例时使用存储替身，涉及实际 SQL 和超表时再用隔离测试库验证。
+For the offline assertion, use the 12.3 m sample with sequence number 105: both the current query and a history query covering that instant should return 12.3 m. Then add an earlier 104 sample from the same session; two rows are visible in history while the current value remains 105. Use a storage double only when verifying the use case; use an isolated test database whenever actual SQL and hypertables are involved.
 
-## 分类补传与任务核对
+## Categorized Retransmission and Task Reconciliation
 
-先完成全部正向业务链路，不提前搭建断网补传机制。后续实现时，断网缓存满则保留已有项、拒绝新增项，不覆盖旧数据，不阻塞 PLC 通信和安全处置。这只适用于断网缓存，不改变普通消费队列满时异步等待的约定。机械安全检查不推迟。
+Complete all forward business flows first; do not build an offline retransmission mechanism in advance. When implementing it later, if the offline cache is full, retain existing entries and reject new ones; do not overwrite old data, and do not block PLC communication or safety handling. This applies only to the offline cache and does not change the convention of waiting asynchronously when an ordinary consumer queue is full. Mechanical safety checks are not postponed.
 
-Backend 与 Edge 失联时，先阻止受影响任务的新启动并保留占用。Edge 保持监测和授权停止路径。只有 PLC 通信正常、现场许可且联锁有效时，才允许 PLC 独立完成已开始的当前动作；保护触发或设备失联按现场安全规程处置。补传不得阻塞安全相关通信。
+When Backend and Edge lose connectivity, first block new starts for affected tasks and retain occupancy. Edge keeps monitoring and the authorized stop path. Only when PLC communication is normal, the site permits it, and interlocks are valid may the PLC independently complete the current action already started; if protection trips or the device loses communication, follow the site safety procedure. Retransmission must not block safety-related communication.
 
-**Edge 断网缓存默认只用进程内存**，不写本地文件，不引入 SQLite 或其他数据库。缓存归实例所有，不能随 MQTT 会话重建而清空。进程退出或断电后，尚未发出的缓存丢失；Backend 已提交记录不受影响。重启后重新采集，缺失的事件不能从当前快照反推。回执缺失时保留最后可证实的阶段和占用，不重发、不续作。
+**The Edge offline cache uses process memory only by default**; it does not write local files and does not introduce SQLite or another database. The cache belongs to the instance and must not be cleared when the MQTT session is rebuilt. Entries not yet sent are lost when the process exits or power is lost; records already committed by Backend are unaffected. After restart, collect anew; missing events cannot be inferred from the current snapshot. When a receipt is missing, retain the last provable stage and occupancy; do not resend or continue work.
 
-| 数据 | 断网与重连处理 |
+| Data | Handling during loss of connectivity and reconnection |
 |---|---|
-| 普通实时状态 | 恢复周期全量上报最新快照，保留采样时间和质量，不逐帧回放为实时状态。已入队消息仍按序校验。 |
-| 历史采样 | 按项目需求缓存、补传，仅写历史，不触发实时调度。 |
-| 报警发生与解除、任务结果、命令回执 | Edge 缓存并补传，保留原发生时间、设备和事件标识，按原任务、步骤和命令关联去重。发生和解除都要保留，不能只发最终状态。 |
-| 启动指令 | 不作为补传数据。重连、重启、队列恢复或收到迟到回执时均不得重发未确认指令。 |
+| Normal real-time state | Resume periodic full reporting of the latest snapshot, retaining sampling time and quality; do not replay frames as real-time state. Messages already enqueued are still validated in order. |
+| Historical samples | Cache and retransmit as required by the project; write only history and do not trigger real-time scheduling. |
+| Alarm occurrence and clearing, task results, command receipts | Edge caches and retransmits them, preserving the original occurrence time, device, and event identifier, and deduplicates by the original task, step, and command correlation. Retain both occurrence and clearing; do not send only the final state. |
+| Start commands | Not treated as retransmission data. Do not resend unacknowledged commands on reconnection, restart, queue recovery, or receipt of a late receipt. |
 
-有任务控制时，Backend 保存中断事实，调度前和 Edge 写入前都检查原任务是否仍获准执行。旧队列项逐条核对，不因连接恢复而放行。恢复通信和采集不恢复原任务，也不生成替代单或草稿。
+When task control is in use, Backend saves the fact of the interruption, and both before scheduling and before Edge writes, check whether the original task is still authorized to execute. Check old queue entries one by one; do not let them through merely because connectivity is restored. Restoring communication and collection does not resume the original task and does not generate a replacement order or draft.
 
-- **待核对**：证据不足或矛盾，保留占用。心跳、回显或单步完成不能代替整单完成证据。
-- **已完成或失败**：核实整单目标达成才记已完成；确认中途终止且目标未达成才记失败。已核实的工作量只结算一次。两种结果都不能代替停稳和资源释放证据。
-- **还有剩余工作**：核实现场安全后，仅由获授权的中控人员按剩余量手动创建新任务，使用新任务号。启动前重新核验设备、控制权、模式、联锁、反馈新鲜度与占用。原任务不提供续作入口。
+- **Pending reconciliation**: evidence is insufficient or contradictory; retain occupancy. A heartbeat, echo, or completion of a single step cannot substitute for whole-task completion evidence.
+- **Completed or failed**: record completed only after verifying the whole-task objective was achieved; record failed only after confirming termination midway without achieving the objective. Verified work is settled only once. Neither outcome can substitute for evidence that the machine has stopped and resources are released.
+- **Work remains**: after verifying on-site safety, only authorized central-control personnel manually create a new task for the remaining work, using a new task number. Before starting, re-verify the device, control authority, mode, interlocks, feedback freshness, and occupancy. The original task provides no resume entry point.
 
-## 离线验证未完成任务和迟到回执
+## Offline verification of unfinished tasks and late receipts
 
-仅用于有任务控制的项目。用持久化替身保存站点 A 的未完成任务 T37、当前步骤、D1 对 W1 的占用和命令 C42。旧会话中 D1 已在本机写入一次，期待动作 17，只观察到回显 16。已保存的阶段是 `WrittenLocally`。S1 与 D1 同仓，D2 在另一仓。
+For projects with task control only. Use a persistence double to save site A's unfinished task T37, its current step, D1's occupancy of W1, and command C42. In the old session, D1 already performed one local write and was expecting action 17 but observed only echo 16. The saved stage is `WrittenLocally`. S1 is in the same warehouse as D1; D2 is in another warehouse.
 
-| 回放步骤 | 应观察到的结果 |
+| Replay step | Expected observation |
 | --- | --- |
-| 丢弃 Edge 和 Backend 内存，保留模拟库和驱动调用历史，重新初始化实例 | 读取原任务和步骤，标记待核对。命令阶段保持 `WrittenLocally`，PLC 是否接受和机械是否完成仍未知。 |
-| 新会话建立，仅收到心跳，随后重复投递 C42 | 任务不推进，D1 启动写入累计仍为 1 次，D2 为 0 次。W1 占用仍归原任务，S1 不能启动。 |
-| 注入旧会话迟到的回显 17，再重复注入一次 | 旧会话回显不能充当新会话的有效确认。保留原始证据供核对，命令阶段、占用和写入次数均不变。 |
-| 再次模拟重启 | 重新查询任务、命令和占用历史，并核对驱动调用记录。没有新增启动、重复结算或短暂释放占用。 |
+| Discard Edge and Backend memory, keep the simulated database and driver call history, and reinitialize the instances | Read the original task and step, and mark them for reconciliation. The command stage remains `WrittenLocally`; whether the PLC accepted it and whether the machine completed remain unknown. |
+| Establish a new session, receive only a heartbeat, then redeliver C42 | The task does not advance; D1's cumulative start writes remain 1 and D2's are 0. W1 occupancy still belongs to the original task, and S1 cannot start. |
+| Inject a late echo 17 from the old session, then inject it again | An old-session echo cannot serve as valid confirmation for the new session. Retain the original evidence for reconciliation; the command stage, occupancy, and write count are all unchanged. |
+| Simulate a restart again | Re-query task, command, and occupancy history, and check the driver call records. There are no new starts, duplicate settlements, or brief release of occupancy. |
 
-若实际项目缺失本机写入记录，不能凭已入队推断为 `WrittenLocally`。保留能证实的最后阶段，单独核对。即使取得可唯一关联的有效接受证据，机械完成仍需独立验证。上述离线步骤只核对软件行为，不能证明现场设备状态。
+If a real project is missing local write records, do not infer `WrittenLocally` from the fact that the command was enqueued. Retain the last provable stage and reconcile separately. Even with valid acceptance evidence that can be uniquely correlated, mechanical completion still requires independent verification. The above offline steps verify only software behavior and cannot prove actual field device state.
 
-## 初始化、补缺与升级
+## Initialization, gap filling, and upgrades
 
-**表结构统一用 SqlSugar Code First 按实体自动维护。** 新项目通过 Code First 建表、补列和创建实体声明的索引，不额外维护一套手写建表或升级脚本。实体变更后的表结构修改由 Code First 执行，并在隔离库核对实际表名、列名、类型、默认值、注释和约束。已有数据库沿用原有结构管理方式。
+**Table structures are maintained entirely by SqlSugar Code First from entities.** New projects use Code First to create tables, add columns, and create entity-declared indexes; do not maintain a separate set of hand-written table-creation or upgrade scripts. After entity changes, Code First applies the schema changes; verify the actual table names, column names, types, defaults, comments, and constraints in an isolated database. Existing databases keep their original schema management approach.
 
-| 场景 | 实施与验收 |
+| Scenario | Implementation and acceptance |
 |---|---|
-| 空库 | 通过 SqlSugar Code First 按实体建表、创建索引，再依次导入字典、仓、设备和绑定；校验父项后再导入子项。 |
-| 导入 | 站点清单外置，先验版本、重复键和引用。按业务唯一键补缺，不重置已有校准、库存和任务，不因清单缺行而删设备。D1 绑定冲突则保留原值、报告并阻止投用。 |
-| 日常启动 | 运行账号检查关键表与绑定，对账未结任务；不重灌种子或自动续发。表结构有变化时由 Code First 执行并校验，避免每次启动无条件变更。 |
-| 已上线升级 | 先验证备份可恢复，在副本预演实体差异及旧版兼容。由 Code First 执行表结构更新并核对结果；失败停止开放受影响能力，按预演方案恢复。 |
+| Empty database | Create tables and indexes from entities via SqlSugar Code First, then import dictionaries, warehouses, devices, and bindings in order; validate parent entries before importing child entries. |
+| Import | Keep the site manifest external; first validate version, duplicate keys, and references. Fill gaps by business unique key; do not reset existing calibration, inventory, or tasks, and do not delete devices just because the manifest lacks a row. If a D1 binding conflicts, retain the original value, report it, and block commissioning. |
+| Routine startup | The runtime account checks key tables and bindings and reconciles open tasks; it does not reload seeds or automatically continue issuing commands. When the schema changes, Code First applies and validates it, avoiding unconditional changes on every startup. |
+| Upgrade of a live system | First verify that the backup can be restored, and rehearse entity differences and old-version compatibility on a copy. Let Code First apply schema updates and verify the result; on failure, stop exposing affected capabilities and restore according to the rehearsal plan. |
 
-隔离验证：导入两次行数不变，删除一项允许补缺的字典后可恢复，现场改值保留。未知库存和设备状态不能种成零或空闲。
+Isolated verification: importing twice keeps row counts unchanged; after deleting a dictionary entry that is allowed to be refilled, it can be restored, while values changed on site are preserved. Unknown inventory and device states must not be seeded as zero or idle.
 
-## 同一回执只能推进一次
+## The same receipt can advance only once
 
-外部计算放在事务前，保留任务与配置版本。以下为参数化 SQL 片段，前提是已核对反馈归属、允许迁移和完成证据。用 ORM 绑定参数，读实际影响行数。
+Keep external computation outside the transaction and retain the task and configuration version. The following is a parameterized SQL fragment, assuming feedback provenance, allowed transitions, and completion evidence have been verified. Bind parameters via the ORM and read the actual affected row count.
 
 ```sql
 UPDATE job_step
@@ -147,8 +147,8 @@ WHERE site_id = @site AND warehouse_no = @warehouse AND device_id = @device
   AND state = @expectedState AND revision = @revision;
 ```
 
-- **事务内**：只有一行命中才继续，零行重读区分重复与冲突，多行回滚告警。唯一事件与实际结算同事务写入；需要可靠通知时才加发件箱。不能在事务里等 PLC。
-- **占用**：同仓互斥时争用站点与仓唯一的共享占用记录，释放须核对所有者、版本和真实释放条件。每设备一把进程锁挡不住同仓另一台或另一副本；租约过期不证明已停机。
-- **提交后**：再更新缓存和发布。已提交未发布，从持久记录恢复通知并按事件号去重；已发送未记结果，先核对现场，不能直接重放机械动作。停止中收到完成只进入核对，不派下一步。
+- **Inside the transaction**: continue only if exactly one row matched; on zero rows, re-read to distinguish a duplicate from a conflict, and roll back with an alarm on multiple rows. Write the unique event and the actual settlement in the same transaction; add an outbox only when reliable notification is needed. Do not wait for the PLC inside the transaction.
+- **Occupancy**: for same-warehouse mutual exclusion, contend for the single shared occupancy record keyed by site and warehouse; releasing it must verify the owner, version, and actual release condition. A per-device in-process lock cannot block another device in the same warehouse or another replica; lease expiry does not prove the machine has stopped.
+- **After commit**: then update the cache and publish. If committed but not published, restore the notification from the persisted record and deduplicate by event number; if sent but the result is unrecorded, verify the field state first and do not replay mechanical actions directly. Receiving completion while stopping only enters reconciliation and does not dispatch the next step.
 
-验证两次并发更新同一版本只结算一次；注入提交失败后缓存不变、无通知。数据库回滚不能撤销外部动作。
+Verify that two concurrent updates to the same version settle only once; after injecting a commit failure, the cache is unchanged and no notification is sent. A database rollback cannot undo external actions.

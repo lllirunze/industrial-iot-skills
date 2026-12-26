@@ -4,51 +4,56 @@ using Microsoft.Extensions.Hosting;
 
 namespace Edge.Startup;
 
-/// <summary>协调离线装配、模拟采集和上报。</summary>
-/// <param name="factory">校验设备绑定并选择机型的工厂。</param>
-/// <param name="config">当前边缘实例配置。</param>
-/// <param name="links">用于控制采集和上报分支的模拟连接状态。</param>
+/// <summary>Coordinates offline assembly, simulated collection, and reporting.</summary>
+/// <param name="factory">Factory that validates the device binding and selects the machine type.</param>
+/// <param name="config">Configuration of the current edge instance.</param>
+/// <param name="links">Simulated link state used to choose the collection and reporting branches.</param>
 public sealed class EdgeInitializer(
     MachineFactory factory, EdgeConfig config, SimulatedLinks links) : IHostedService
 {
-    /// <summary>核对机型单例，按模拟连接状态执行一轮只读采集和上报。</summary>
-    /// <param name="cancellationToken">启动前检查的宿主取消令牌。</param>
-    /// <returns>本轮离线演示结束时完成的任务。</returns>
-    /// <exception cref="OperationCanceledException">宿主已请求取消启动。</exception>
-    /// <exception cref="InvalidOperationException">设备绑定、机型注册或单例复用校验失败。</exception>
+    /// <summary>
+    /// Checks machine-type singleton reuse and runs one read-only collection and reporting round
+    /// based on simulated link state.
+    /// </summary>
+    /// <param name="cancellationToken">Host cancellation token checked before startup.</param>
+    /// <returns>A task that completes when this offline demo round ends.</returns>
+    /// <exception cref="OperationCanceledException">The host requested cancellation of startup.</exception>
+    /// <exception cref="InvalidOperationException">
+    /// Device binding, machine-type registration, or singleton reuse validation failed.
+    /// </exception>
     public Task StartAsync(CancellationToken cancellationToken)
     {
         cancellationToken.ThrowIfCancellationRequested();
         var machine = factory.Create();
         if (!ReferenceEquals(machine, factory.Create()))
         {
-            throw new InvalidOperationException("同一机型未复用单例");
+            throw new InvalidOperationException("The same machine type did not reuse its singleton");
         }
 
         Console.WriteLine($"{config.EdgeId} → {machine.Describe()}");
-        Console.WriteLine($"模拟连接 TCP={links.TcpReady} MQTT={links.MqttReady}");
+        Console.WriteLine($"Simulated links TCP={links.TcpReady} MQTT={links.MqttReady}");
 
-        // 仅演示一轮只读观测，不涉及控制或断线补发。
+        // Only one read-only observation round is demonstrated; no control or retransmission after disconnection.
         if (!links.TcpReady)
         {
-            Console.WriteLine("TCP 未就绪，保留诊断，跳过采集和上报");
+            Console.WriteLine("TCP not ready; keep diagnostics, skip collection and reporting");
             return Task.CompletedTask;
         }
 
-        Console.WriteLine("模拟采集完成");
+        Console.WriteLine("Simulated collection complete");
         Console.WriteLine(links.MqttReady
-            ? "模拟上报完成"
-            : "MQTT 未就绪，保留本地观测，跳过上报");
+            ? "Simulated reporting complete"
+            : "MQTT not ready; keep local observations, skip reporting");
         return Task.CompletedTask;
     }
 
-    /// <summary>输出离线演示结束信息。</summary>
-    /// <param name="cancellationToken">宿主停止令牌，离线示例无需等待资源释放。</param>
-    /// <returns>输出停止信息后已完成的任务。</returns>
+    /// <summary>Writes the offline demo completion message.</summary>
+    /// <param name="cancellationToken">Host stop token; this offline example has no resources to release.</param>
+    /// <returns>A completed task after the stop message is written.</returns>
     public Task StopAsync(CancellationToken cancellationToken)
     {
-        // 示例没有常驻循环和真实连接，无需额外释放。
-        Console.WriteLine("离线演示已停止");
+        // The example has no long-running loop or real connection, so no extra cleanup is needed.
+        Console.WriteLine("Offline demo stopped");
         return Task.CompletedTask;
     }
 }

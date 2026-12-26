@@ -1,6 +1,6 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
-    <!-- 测试宿主跟随当前 SDK，不约束安装技能的业务项目。 -->
+    <!-- The test host follows the current SDK and does not constrain business projects that use the skills. -->
     <TargetFramework>net$(NETCoreSdkVersion.Split('.')[0]).0</TargetFramework>
     <ImplicitUsings>enable</ImplicitUsings>
     <Nullable>enable</Nullable>

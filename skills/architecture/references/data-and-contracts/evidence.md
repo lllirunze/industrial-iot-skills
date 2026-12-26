@@ -1,81 +1,81 @@
-# 从结果语义倒推契约
+# Derive the contract from outcome semantics
 
-先写一句页面文案，再问「哪份记录可以证明？」。记录事件而不是用同一个 `Success` 覆盖所有阶段。
+First write one sentence of page copy, then ask, "Which record can prove it?" Record events instead of using a single `Success` to cover every stage.
 
-| 证据 | 最多能说 | 仍缺什么 |
+| Evidence | At most what it can say | What is still missing |
 |---|---|---|
-| 后台提交任务及待发记录 | 已受理 / 已入队 | 发布结果 |
-| 客户端或代理按约定确认 | 已提交到该环节 | 目标边缘处理证据 |
-| 边缘本机写入返回 | 本机已写入 | PLC 接受证据 |
-| 当前命令匹配的有效接受回执 | PLC 已接受 | 机构实际反馈 |
-| 满足本动作约定的有效新反馈 | 该动作已确认 | 其他机构、整单结算与释放条件 |
+| Backend task submission and pending-dispatch record | Accepted / queued | Publish result |
+| Client or proxy confirmation per the agreement | Submitted to that stage | Evidence of processing at the target Edge |
+| Edge local-write return | Written locally | Evidence of PLC acceptance |
+| Valid acceptance receipt matching the current command | PLC accepted | Actual mechanism feedback |
+| Valid fresh feedback satisfying this action's agreement | Action confirmed | Other mechanisms, whole-order settlement, and release conditions |
 
-没有接受回执的协议就省略该阶段，不能伪造。超时表示结果待核对，不是「确定未执行」。每次迁移写出前态、事件、守卫、后态、副作用和重复时行为。完成按实际覆盖范围结算，不以计划替代事实。
+Omit the stage for protocols that have no acceptance receipt; it cannot be fabricated. A timeout means the outcome is pending reconciliation, not that execution definitely did not occur. For each transition, write down the prior state, event, guard, next state, side effects, and behavior on duplicates. Settle completion according to what was actually covered, not plans in place of facts.
 
-## JSON 字段命名与枚举编码
+## JSON field naming and enum encoding
 
-新项目的 REST API、SignalR 和 MQTT 消息统一用小驼峰 `camelCase` 命名 JSON 字段，枚举值保留稳定的英文拼写。例如 `{"deviceId":"D01","taskStatus":"Running"}`。中文由展示端转换，不另传中文名称。重命名代码成员时保持对外契约兼容。
+In new projects, REST API, SignalR, and MQTT messages use lower camelCase `camelCase` for JSON field names, and enum values retain stable English spelling. For example, `{"deviceId":"D01","taskStatus":"Running"}`. The presentation layer handles human-readable, localized display names; do not transmit a separate localized name. Renaming code members must preserve compatibility with the external contract.
 
-PLC 报文例外：新约定的枚举码从 `0` 开始按非负整数显式编号。Edge 的机型协议负责转换，发送数字码而非英文或数字字符串。已有点表的编码、字段宽度和字节序优先，不能因 C# 枚举底层类型是 `int` 就默认发四字节。
+PLC messages are the exception: enum codes in new agreements are explicitly numbered with non-negative integers starting at `0`. The Edge machine-type protocol handles conversion, sending numeric codes rather than English or numeric strings. Existing point tables' encoding, field width, and byte order take precedence; do not default to four bytes just because the C# enum's underlying type is `int`.
 
-## REST 请求与异步命令
+## REST requests and asynchronous commands
 
-**业务任务默认由人创建。** 新项目中，获授权的中控人员通过 REST 选择设备、仓库和目标参数后提交任务，由 Backend 校验并保存；不默认由后台调度服务自动生成任务。项目明确提出自动调度需求时，再单独设计任务创建规则，不默认增加自动建单入口。
+**Business tasks are created by people by default.** In new projects, authorized control-room staff select the device, warehouse, and target parameters through REST and then submit the task; Backend validates and saves it. Do not generate tasks automatically through a background scheduling service by default. When a project explicitly requires automatic scheduling, design the task-creation rules separately; do not add an automatic task-creation entry point by default.
 
-新接口路径按 `/api/{version}/{功能}/{操作}` 排列。版本写成 `v1`、`v2`，功能用单数名词（`device`、`task`），操作用小驼峰。新增用 `create`，批量操作加 `batch` 前缀，例如 `/api/v1/device/batchCreate`。默认路径到操作名为止，标识通过查询参数或请求体传递，仅在确有必要时才在末尾追加路径参数。已发布路径不因新约定直接改名。
+New interface paths follow `/api/{version}/{function}/{operation}`. Write versions as `v1`, `v2`; use a singular noun for the function (`device`, `task`), and lower camelCase for the operation. Use `create` for creation and the `batch` prefix for batch operations, for example `/api/v1/device/batchCreate`. By default, the path ends at the operation name; pass identifiers in query parameters or the request body, and append a path parameter at the end only when truly necessary. Do not rename published paths solely because of the new convention.
 
-新接口按操作语义选 HTTP 方法。详情和普通列表用 GET，单项删除用 DELETE，参数放在查询串。创建和批量创建用 POST，完整更新和批量完整更新用 PUT，复杂查询、批量删除和机械动作请求用 POST，参数放在 JSON 请求体。批量删除不依赖 DELETE 请求体。查询无论用 GET 还是 POST 都不得触发机械动作。HTTP 方法本身不保证机械只动作一次。
+Choose HTTP methods for new APIs according to operation semantics. Use GET for details and ordinary lists, and DELETE for single-item deletion, with parameters in the query string. Use POST for creation and batch creation, PUT for full updates and batch full updates, and POST for complex queries, batch deletion, and machine action requests, with parameters in the JSON request body. Batch deletion must not rely on a DELETE request body. Queries must not trigger machinery actions, whether they use GET or POST. The HTTP method itself does not guarantee that a mechanical action occurs only once.
 
-普通列表与分页查询共用 `list`，不另设 `page` 路由。不传分页参数时查询普通列表；分页时在 Query 中同时传 `pageindex` 和 `pagesize`。页码从 1 开始，例如 `/api/v1/device/list?pageindex=1&pagesize=20` 查询第一页。`pageindex` 小于 1 时返回 HTTP 400。两个查询参数全小写，不改变 JSON 字段的小驼峰规则。
+Ordinary lists and paginated queries share `list`; do not define a separate `page` route. A request without pagination parameters queries an ordinary list. For pagination, pass both `pageindex` and `pagesize` in the Query string. Page numbers start at 1, so, for example, `/api/v1/device/list?pageindex=1&pagesize=20` queries the first page. If `pageindex` is less than 1, return HTTP 400. Both query parameters are all lowercase; this does not change the lower camelCase rule for JSON fields.
 
-`list` 无论是否分页，响应的 `data` 都是 `{ "total": 0, "items": [] }` 这样的对象，不直接返回数组。`total` 是授权范围内符合筛选条件的总条数，不是当前页条数。`items` 返回当前页或未分页时的全部匹配记录，无记录时返回空数组。
+Regardless of whether pagination is used, the `data` in a `list` response is an object such as `{ "total": 0, "items": [] }`, not a raw array. `total` is the total number of matching records within the authorized scope and satisfying the filters, not the number of records on the current page. `items` returns the current page, or all matching records when no pagination is used, and returns an empty array when there are no records.
 
-新项目 REST API 的 JSON 响应统一用 `Result<T>`，包含 `code`、`message`、`data`。保留真实 HTTP 状态码，不能用 HTTP 200 包装所有失败。查询成功返回 200，异步命令已受理返回 202，资源不存在返回 404。无响应体的 204 不附加 JSON。既有接口沿用已发布契约，不把 REST 包装套到 SignalR 或 MQTT。
+New projects use `Result<T>` uniformly for REST API JSON responses, with `code`, `message`, and `data`. Preserve the real HTTP status code; do not wrap every failure in HTTP 200. Return 200 for a successful query, 202 when an asynchronous command is accepted, and 404 when a resource does not exist. Do not attach JSON to a 204 response, which has no response body. Existing APIs keep their published contracts; do not apply the REST wrapper to SignalR or MQTT.
 
-以下路径为示例，优先沿用项目已有接口。前端或 Unity 通过 `POST /api/v1/device/submitCommand` 提交业务意图，请求体必须明确 `deviceId`。Backend 确认受理并提交命令记录后，可返回 [HTTP 202 Accepted](https://www.rfc-editor.org/rfc/rfc9110.html#section-15.3.3)、命令号和状态查询地址。只有待发记录已提交时才标记入队。HTTP 请求结束后由消息链路推进状态，数据库事务不跨越 MQTT 或 TCP 等待。
+The following paths are examples; prefer existing project interfaces. Front-end or Unity clients submit business intent through `POST /api/v1/device/submitCommand`; the request body must explicitly specify `deviceId`. After confirming acceptance and committing the command record, Backend may return [HTTP 202 Accepted](https://www.rfc-editor.org/rfc/rfc9110.html#section-15.3.3), the command number, and a status query URL. Mark the command as queued only after the pending-dispatch record has been committed. After the HTTP request completes, the messaging pipeline advances the state; database transactions do not span waits on MQTT or TCP.
 
-例如 `GET /api/v1/command/detail?commandId=C42` 只返回 Backend 已有证据。若 D1 的本机写入回执已提交，期望动作 17 仅见 16，则返回 `WrittenLocally`，接受仍未确认。若写入仅见于 Edge 本地日志，Backend 不得自行推进阶段。
+For example, `GET /api/v1/command/detail?commandId=C42` returns only evidence Backend already has. If D1's local-write receipt has been committed, action 17 is expected, and only echo 16 has been observed, return `WrittenLocally`; acceptance is still unconfirmed. If the write appears only in Edge local logs, Backend must not advance the stage on its own.
 
-## Backend 向客户端推送变化
+## Backend pushes changes to clients
 
-用 REST 获取初始快照和历史，用 SignalR 传递设备状态与命令进度。按设备或命令定义事件的可见范围、版本和内容。推送携带渲染所需的数据，避免每次收到通知再发起 GET。已有接口沿用原有命名。
+Use REST to fetch the initial snapshot and history, and SignalR to deliver device state and command progress. Define the visibility scope, version, and content of events per device or command. Pushes carry the data needed for rendering, so clients do not issue a GET every time they receive a notification. Existing interfaces keep their original names.
 
-客户端建立订阅后读取一次快照，暂存期间收到的事件，只应用同一对象中较新的版本。重新建立连接后重新授权、订阅并校准快照。需要完整历史时走历史查询。推送发送结果不能证明客户端已经展示，也不能推进命令阶段。
+After establishing a subscription, the client reads a snapshot once, buffers events received during that window, and applies only versions newer than the version already held for the same object. After reconnecting, it reauthorizes, resubscribes, and reconciles the snapshot. Use a history query when complete history is required. Successfully sending a push does not prove that the client displayed it or advance the command stage.
 
-## Backend 与 Edge 的 MQTT 消息契约
+## MQTT message contract between Backend and Edge
 
-新项目默认使用 `{direction}/{version}/{function}[/{deviceId}]`。按方向、契约主版本、业务功能、设备依次组织。已有项目沿用原契约，不因命名偏好直接改线上主题。
+New projects use `{direction}/{version}/{function}[/{deviceId}]` by default, ordered by direction, contract major version, business function, and device. Existing projects keep their original contracts; do not change live topics solely because of naming preferences.
 
-- `e2b` 表示 Edge 发布给 Backend，`b2e` 表示 Backend 发布给 Edge。版本写作 `v1`、`v2`，不是应用版本。
-- 功能用一个小写英文单词。每个方向、版本和功能固定一种层级，不由发布者临时省略 ID。命令号、任务号等放入载荷。
-- 单机观测、命令与回执必须带设备 ID，保持台账大小写，非空且不含 `/`、`+`、`#`。只有明确不针对单机的功能才用三段，不带尾斜杠。缺少目标的命令一律拒绝，不解释为广播。
+- `e2b` means Edge publishes to Backend, and `b2e` means Backend publishes to Edge. Write versions as `v1`, `v2`, not as application versions.
+- The function is one lowercase English word. Each direction, version, and function fixes one level structure; a publisher must not omit the ID ad hoc. Put command IDs, task IDs, and similar identifiers in the payload.
+- Single-machine observations, commands, and receipts must include the device ID, preserving the device registry's capitalization, with a non-empty value that contains no `/`, `+`, or `#`. Only functions explicitly not tied to a single machine use three segments, with no trailing slash. Always reject commands with no target; do not interpret them as broadcasts.
 
-以下为示例，首版只读时仅需第一行：
+The following are examples; a read-only first version needs only the first row:
 
-| Topic | 发布方 → 订阅方 | 消费方职责 |
+| Topic | Publisher → subscriber | Consumer responsibility |
 |---|---|---|
-| `e2b/v1/telemetry/D01` | Edge → Backend | 核对来源、单位、质量和采样顺序，更新孪生状态 |
-| `b2e/v1/command/D01` | Backend → 指定 Edge | 校验授权、目标与时效后转交用例 |
-| `e2b/v1/receipt/D01` | Edge → Backend | 按设备和命令关联证据，只推进已确认阶段 |
-| `b2e/v1/notice` | Backend → 获准订阅的 Edge | 非控制类公共通知，不触发设备动作 |
+| `e2b/v1/telemetry/D01` | Edge → Backend | Verify the source, unit, quality, and sampling order, and update the twin state |
+| `b2e/v1/command/D01` | Backend → designated Edge | Validate authorization, target, and timeliness, then hand off to the use case |
+| `e2b/v1/receipt/D01` | Edge → Backend | Correlate evidence by device and command; advance only confirmed stages |
+| `b2e/v1/notice` | Backend → Edge instances authorized to subscribe | Public non-control notifications that do not trigger device actions |
 
-Backend 可在授权范围内订阅 `e2b/v1/telemetry/+` 汇集观测。D01 的 Edge 精确订阅 `b2e/v1/command/D01`，不订阅 `b2e/v1/command/+`。普通订阅可让多个匹配者收到消息；共享订阅按组分担消息，不能按设备绑定挑选执行者。参见 [MQTT 5.0 §4.8](https://docs.oasis-open.org/mqtt/mqtt/v5.0/os/mqtt-v5.0-os.html)。
+Within its authorization scope, Backend may subscribe to `e2b/v1/telemetry/+` to aggregate observations. D01's Edge subscribes to exactly `b2e/v1/command/D01`, not to `b2e/v1/command/+`. An ordinary subscription can deliver a message to multiple matching subscribers; a shared subscription distributes messages by group and cannot select the executor by device binding. See [MQTT 5.0 §4.8](https://docs.oasis-open.org/mqtt/mqtt/v5.0/os/mqtt-v5.0-os.html).
 
-方向前缀不证明身份。代理按认证身份限制发布与订阅，接收侧核对主题、载荷及站点与设备绑定。多站点共用同一主题空间时，设备 ID 必须在该空间内唯一；若各站都有 D01，先隔离主题空间或约定全局 ID，不能只靠载荷里的站点字段隔离路由。
+The direction prefix does not prove identity. The broker restricts publishing and subscribing by authenticated identity, and the receiving side verifies the topic, payload, and site-and-device binding. When multiple sites share the same topic namespace, device IDs must be unique within that namespace; if each site has a D01, first isolate the topic namespaces or agree on globally unique IDs — do not rely solely on a site field in the payload to isolate routing.
 
-### 需要单独建 Contracts 吗
+### Do we need separate Contracts?
 
-先约定主题、方向、版本、JSON 字段、单位、缺测语义和示例。首版用同一份样本检验两端的序列化和解析。两端各自将消息映射到本地对象，避免直接序列化机型对象或数据库实体。
+First agree on the topic, direction, version, JSON fields, units, missing-data semantics, and examples. Validate serialization and parsing on both sides with the same sample in the first version. Each side maps messages to local objects; avoid serializing machine-type objects or database entities directly.
 
-当两个 .NET 项目反复维护相同 MQTT 消息类型 或主题构造逻辑时，可提取 `src/Contracts/`，由两端单向引用。只放稳定的消息类型、线码与主题定义，排除 MQTT 客户端、PLC 点表和业务实现。即使共享类型，也要验证不同版本的实例能否互通。
+When two .NET projects repeatedly maintain the same MQTT message types or topic-construction logic, extract `src/Contracts/`, referenced unidirectionally by both sides. Include only stable message types, wire codes, and topic definitions; exclude MQTT clients, PLC point tables, and business implementations. Even with shared types, verify that instances of different versions can interoperate.
 
-### 命令与回执
+### Commands and receipts
 
-命令携带版本、站点、目标、任务号、全局命令号、动作、期限与带单位参数；回执还需来源、阶段、时间、质量及协议关联信息。短动作号要结合设备与会话，不能跨重启充当唯一键。一次性命令禁用保留消息，另查离线积压、重复和过期。QoS 不保证机械动作只发生一次。升级时先兼容读取，再逐台切换；未知主版本不得猜测执行。
+A command carries the version, site, target, task ID, global command ID, action, deadline, and parameters with units; a receipt also requires source, stage, time, quality, and protocol correlation information. Short action IDs must be combined with the device and session and cannot serve as unique keys across restarts. Disable retained messages for one-shot commands, and separately check offline backlog, duplicates, and expiry. QoS does not guarantee that a mechanical action occurs only once. When upgrading, support reading the old format first, then switch machines one at a time; never guess at or execute an unknown major version.
 
-## 从原型到持久化
+## From prototype to persistence
 
-- 离线原型用内存和假时钟演示顺序，注明重启后状态丢失。接真实写入前再验证以下边界。
-- 台账拥有绑定，当前视图可重建，历史保留源时间和缺口，任务库拥有命令与占用。按真正冲突的资源做原子申请；并发失败者不能产生待发记录。
-- 需要可靠发布时，任务、资源和待发记录同事务提交。发布与物理动作不在事务内。若写出后崩溃，先对账而非盲重发。消费去重、版本条件更新与结算唯一键分别保护各自副作用。
-- 断网补传限速，明确缓存容量和舍弃记录。验收时模拟提交后未发布、写出后未记账、旧回执晚到；任何一项都不能造成重复动作或错误释放。
+- Offline prototypes use memory and a fake clock to demonstrate ordering; state that state is lost on restart. Validate the following boundaries before connecting real writes.
+- The device registry owns bindings, the current view can be rebuilt, history retains source time and gaps, and the task store owns commands and occupancy. Make an atomic claim on the resource that actually conflicts; a failed contender must not produce a pending-dispatch record.
+- When reliable publishing is required, commit the task, resource, and pending-dispatch record in the same transaction. Publishing and physical actions are not inside the transaction. If the process crashes after write-out, reconcile first rather than blindly retransmitting. Consumption deduplication, conditional version updates, and settlement unique keys each protect their own side effects.
+- Rate-limit offline retransmission and specify buffer capacity and which records are dropped. During acceptance, simulate submission without publishing, write-out without recording, and a late old receipt; none of these may cause a duplicate action or an erroneous release.

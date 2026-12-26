@@ -28,39 +28,39 @@ jobs:
         with:
           dotnet-version: '${{ matrix.sdk }}.x'
 
-      - name: 检查技能包和命令阶段
+      - name: Check skill packages and command stages
         run: |
           dotnet new globaljson --sdk-version "${{ steps.sdk.outputs.dotnet-version }}" --roll-forward disable
           dotnet --version
           dotnet test ./tests/Skills.Tests --framework net${{ matrix.sdk }}
 
-      - name: 验证刮板机离线采集链路
+      - name: Verify the scraper offline collection path
         run: |
           demo=$(mktemp -d)
           cp -R skills/development/assets/scraper-collection/. "$demo/"
           dotnet test "$demo/tests/Edge.Tests/Edge.Tests.csproj" --framework net${{ matrix.sdk }}
 
-      - name: 验证 Edge 工厂装配与错配拒绝
+      - name: Verify Edge factory assembly and mismatch rejection
         run: |
           demo=$(mktemp -d)
           cp -R skills/development/assets/edge-factory/. "$demo/"
           dotnet run --project "$demo" > "$demo/ok.log"
-          grep -F 'E01 → D01 刮板机 (ScraperV1)' "$demo/ok.log"
-          grep -F '模拟上报完成' "$demo/ok.log"
-          grep -F '离线演示已停止' "$demo/ok.log"
+          grep -F 'E01 → D01 scraper (ScraperV1)' "$demo/ok.log"
+          grep -F 'Simulated reporting complete' "$demo/ok.log"
+          grep -F 'Offline demo stopped' "$demo/ok.log"
           dotnet run --project "$demo" --no-build -- --mqtt-offline > "$demo/mqtt.log"
-          grep -F '模拟采集完成' "$demo/mqtt.log"
-          grep -F 'MQTT 未就绪' "$demo/mqtt.log"
+          grep -F 'Simulated collection complete' "$demo/mqtt.log"
+          grep -F 'MQTT not ready' "$demo/mqtt.log"
           dotnet run --project "$demo" --no-build -- --tcp-offline > "$demo/tcp.log"
-          grep -F 'TCP 未就绪' "$demo/tcp.log"
-          if grep -F '模拟上报完成' "$demo/mqtt.log" "$demo/tcp.log" || grep -F '模拟采集完成' "$demo/tcp.log"; then
+          grep -F 'TCP not ready' "$demo/tcp.log"
+          if grep -F 'Simulated reporting complete' "$demo/mqtt.log" "$demo/tcp.log" || grep -F 'Simulated collection complete' "$demo/tcp.log"; then
             exit 1
           fi
           sed -i 's/"Scraper"/"Discharger"/' "$demo/appsettings.json"
           if dotnet run --project "$demo" > "$demo/result.log" 2>&1; then
             exit 1
           fi
-          grep -F 'Edge:MachineType 与台账不符' "$demo/result.log"
+          grep -F 'Edge:MachineType does not match the registry' "$demo/result.log"
 
   installers:
     runs-on: ubuntu-latest
@@ -74,8 +74,8 @@ jobs:
         with:
           node-version: '24'
 
-      - name: 测试 PowerShell 离线复制
+      - name: Test PowerShell offline copying
         run: pwsh -NoProfile -File ./tests/Copy-Skills.Tests.ps1
 
-      - name: 测试 Node.js 安装入口
+      - name: Test Node.js installation entrypoints
         run: node --test tests/install.test.cjs tests/release.test.cjs
