@@ -1,8 +1,15 @@
 {
   "name": "industrial-iot-skills",
   "version": "0.1.0",
-  "private": true,
+  "description": "面向 C# 工业数字孪生项目的四个可独立安装的中文技能包",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/lllirunze/industrial-iot-skills.git"
+  },
+  "homepage": "https://github.com/lllirunze/industrial-iot-skills#readme",
+  "bugs": { "url": "https://github.com/lllirunze/industrial-iot-skills/issues" },
   "bin": { "industrial-iot-skills": "scripts/install.cjs" },
-  "files": ["scripts/install.cjs", "skills"],
+  "files": ["scripts/install.cjs", "skills", "CHANGELOG.md"],
   "engines": { "node": ">=18" }
 }

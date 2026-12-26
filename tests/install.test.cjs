@@ -38,4 +38,60 @@ test('项目安装、预览和跨目录冲突', t => {
   checkInstall(0);
   assert.deepEqual(fs.readdirSync(join(cwd, '.dsh/skills')).sort(),
     ['architecture', 'development', 'quality', 'troubleshooting']);
+  const manifest = JSON.parse(fs.readFileSync(join(cwd, '.dsh/.industrial-iot-skills.json'), 'utf8'));
+  assert.equal(manifest.version, require('../package.json').version);
+  assert.deepEqual(Object.keys(manifest.skills).sort(),
+    ['architecture', 'development', 'quality', 'troubleshooting']);
+});
+
+function fakePackage(t, version, content) {
+  const root = fs.mkdtempSync(join(tmpdir(), 'iot skills package-'));
+  t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+  fs.mkdirSync(join(root, 'scripts'));
+  fs.copyFileSync(join(__dirname, '../scripts/install.cjs'), join(root, 'scripts/install.cjs'));
+  fs.writeFileSync(join(root, 'package.json'), JSON.stringify({
+    name: 'industrial-iot-skills', version,
+  }));
+  fs.mkdirSync(join(root, 'skills/development'), { recursive: true });
+  fs.writeFileSync(join(root, 'skills/development/SKILL.md'), content);
+  return join(root, 'scripts/install.cjs');
+}
+
+test('更新指定版本、保留记录并拒绝覆盖本地修改', t => {
+  const cwd = fs.mkdtempSync(join(tmpdir(), 'iot skills update-'));
+  t.after(() => fs.rmSync(cwd, { recursive: true, force: true }));
+  const run = (script, ...args) => spawnSync(process.execPath, [script, ...args], {
+    cwd, encoding: 'utf8',
+  });
+  const output = result => `exited with ${result.status}\n${result.stderr}${result.stdout}`;
+  const old = require('../package.json').version;
+  const manifestPath = join(cwd, '.agents/.industrial-iot-skills.json');
+  const skill = join(cwd, '.agents/skills/development/SKILL.md');
+  let result = run(join(__dirname, '../scripts/install.cjs'), '--agents', 'development');
+  assert.equal(result.status, 0, output(result));
+  const next = fakePackage(t, '0.2.0', 'new version\n');
+
+  result = run(next, '--agents', '--update', '--dry-run');
+  assert.equal(result.status, 0, output(result));
+  assert.match(result.stdout, /预览更新/);
+  assert.equal(JSON.parse(fs.readFileSync(manifestPath, 'utf8')).version, old);
+  assert.notEqual(fs.readFileSync(skill, 'utf8'), 'new version\n');
+
+  result = run(next, '--agents', '--update');
+  assert.equal(result.status, 0, output(result));
+  assert.match(result.stdout, /已更新/);
+  assert.equal(fs.readFileSync(skill, 'utf8'), 'new version\n');
+  assert.equal(JSON.parse(fs.readFileSync(manifestPath, 'utf8')).version, '0.2.0');
+  assert.deepEqual(fs.readdirSync(join(cwd, '.agents')).sort(), ['.industrial-iot-skills.json', 'skills']);
+
+  result = run(next, '--agents', '--update');
+  assert.equal(result.status, 0, output(result));
+  assert.match(result.stdout, /已是最新版本 0\.2\.0/);
+
+  fs.appendFileSync(skill, 'local edit\n');
+  result = run(fakePackage(t, '0.3.0', 'newer version\n'), '--agents', '--update');
+  assert.equal(result.status, 1, output(result));
+  assert.match(result.stderr, /本地文件与安装记录不一致/);
+  assert.equal(fs.readFileSync(skill, 'utf8'), 'new version\nlocal edit\n');
+  assert.equal(JSON.parse(fs.readFileSync(manifestPath, 'utf8')).version, '0.2.0');
 });

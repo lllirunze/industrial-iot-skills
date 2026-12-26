@@ -33,8 +33,10 @@
 ```sh
 dotnet test ./tests/Skills.Tests
 pwsh -NoProfile -File ./tests/Copy-Skills.Tests.ps1
+node --test tests/install.test.cjs tests/release.test.cjs
 ```
 
 - xUnit 检查独立包和命令阶段。[测试项目](tests/Skills.Tests/Skills.Tests.csproj) 直接编译 `examples/Backend/*.cs`；改示例时同步维护 [阶段断言](tests/Skills.Tests/CommandProgressTests.cs)。
 - [复制测试](tests/Copy-Skills.Tests.ps1) 使用临时项目，不要拿真实项目试装。[复制脚本](scripts/Copy-Skills.ps1) 应保持 `-WhatIf` 不落盘，预检 `.dsh/skills` 和 `.agents/skills` 的同名冲突后才向前者复制整包，不覆盖本地修改。
+- 安装测试覆盖记录、显式 `--update`、拒绝本地修改与发布元数据。安装器只在安装时记录版本和文件哈希；不要用 `master` 冒充稳定版。改版本或打标签按 [维护者发布](CONTRIBUTING.md#维护者发布) 执行，发布后不能移动既有标签或重用版本号。
 - 改路由时在 [人工验收表](tests/routing.md) 补一个应触发和一个不应触发的例子，在新会话中不提示技能名，记录宿主版本、实际选择和偏差。自动化不验证宿主路由、真实驱动、占用或机械动作。交付时说明已跑检查、兼容性和未验证范围。

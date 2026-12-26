@@ -1,4 +1,4 @@
-# Industrial IoT Skills · 中文预览版 0.1.0
+# Industrial IoT Skills · 中文版
 
 [![CI](https://github.com/lllirunze/industrial-iot-skills/actions/workflows/ci.yml/badge.svg?branch=master)](https://github.com/lllirunze/industrial-iot-skills/actions/workflows/ci.yml)
 
@@ -23,21 +23,41 @@
 
 ## 在另一个项目中使用
 
-### 从 GitHub 一条命令安装
+稳定版以 npm 包版本和 GitHub 的 `v*` 标签发布；`master` 是开发预览，不作为稳定版入口。需要复现同一版本时使用完整版本号，`@latest` 只用于主动更新。
 
-需要 Git 和带 npx 的 Node.js 18+。在**目标项目根目录**运行，默认把四个完整包安装到 DSH 的 `.dsh/skills/`。
+### 安装稳定版
+
+需要带 npx 的 Node.js 18+。在**目标项目根目录**运行，默认把四个完整包安装到 DSH 的 `.dsh/skills/`。下面以 `0.1.0` 为例，安装其他版本时替换版本号。
 
 ```sh
-npx --yes "github:lllirunze/industrial-iot-skills#master"
+npx --yes industrial-iot-skills@0.1.0
 ```
 
 使用 Codex 时改用下面这条，写入项目的 `.agents/skills/`。这里以只装架构和开发为例，去掉末尾两个名称可安装全部。
 
 ```sh
-npx --yes "github:lllirunze/industrial-iot-skills#master" --agents architecture development
+npx --yes industrial-iot-skills@0.1.0 --agents architecture development
 ```
 
-两条命令按宿主选一条。末尾加 `--dry-run` 只预览目标路径，npx 仍会下载并执行仓库代码。仅对可信版本运行。维护者将 `package.json`、`scripts/install.cjs` 和 `skills/` 一起推到 `master` 即可，无需发布 npm 包。团队要复现同一版本时，将 `#master` 替换为含安装入口的完整提交哈希。
+两条命令按宿主选一条。末尾加 `--dry-run` 只预览目标路径，npx 仍会下载并执行对应版本的代码。仅对可信版本运行。
+
+不经过 npm 也可以直接使用同一版本的 GitHub 标签，例如 `npx --yes "github:lllirunze/industrial-iot-skills#v0.1.0"`。包版本、GitHub 标签和 npm 发布由维护者按[版本发布流程](CONTRIBUTING.md#维护者发布)同步。
+
+### 更新已安装的稳定版
+
+在目标项目根目录主动运行新版本，不提供静默自动更新：
+
+```sh
+npx --yes industrial-iot-skills@latest --update
+```
+
+安装到 `.agents` 时加 `--agents`：
+
+```sh
+npx --yes industrial-iot-skills@latest --agents --update
+```
+
+`--update` 按目标宿主的安装记录整批更新已安装的技能，不新增技能。它先校验现有文件是否仍与安装时一致；有任何本地修改、缺失或额外文件就整批停止，不覆盖。更新只处理原安装记录中的技能；要新增技能，更新后用同版本的安装命令写出技能名。回退到较早版本时把 `@latest` 换成目标版本号即可，同样受上述校验保护。安装记录位于 `.dsh/.industrial-iot-skills.json` 或 `.agents/.industrial-iot-skills.json`，与技能扫描目录分开。
 
 ### 从本地副本离线安装
 
@@ -49,15 +69,15 @@ $project = 'D:\Code\MyTwin'
 ./scripts/Copy-Skills.ps1 -Project $project
 ```
 
-只选开发技能时，用 `./scripts/Copy-Skills.ps1 -Project $project -Name development` **替代**最后一行。脚本只复制完整包到目标的 `.dsh/skills/`，不联网、不改全局设置。
+只选开发技能时，用 `./scripts/Copy-Skills.ps1 -Project $project -Name development` **替代**最后一行。脚本只复制完整包到目标的 `.dsh/skills/`，不联网、不改全局设置。它是离线新增入口，不写安装记录，因此不能使用 `--update`；更新时先备份再手动移出旧包并重新复制。
 
-### 冲突与升级
+### 冲突与手动迁移
 
-两种安装方式都会预检 `.dsh/skills/` 和 `.agents/skills/`。有同名目录或同名 Markdown 时整批停止；不同文件名但同名元数据、用户级和自定义技能需另核对。脚本非事务性，磁盘错误后先核对已复制内容。
+普通安装与 `--update` 都会预检 `.dsh/skills/` 和 `.agents/skills/`。已有同名目录或同名 Markdown 时普通安装整批停止，不会覆盖本地修改。不同文件名但同名元数据、用户级和自定义技能需另核对。普通安装不是事务性的，磁盘错误后先核对已复制内容。
 
-在目标项目启动会话，核对可用技能名，再问「使用 development，仅解释缺测和零值如何区分，不改文件」。预期能说明可空值、质量和测试样本。DSH Desktop 0.3.0-rc.5 已在本仓库通过项目级 `.dsh/skills` 目录联接发现并加载四个入口；该本地联接不入库。新克隆仓库只有源码，按上述步骤复制使用。其他宿主和远程 CLI 未验证。
+`--update` 遇到本地改动时会报告具体文件并保持原安装；请备份修改，移出该宿主安装记录中的全部技能目录和安装记录后，再用指定版本重新安装。预览版或 `Copy-Skills.ps1` 安装的目录没有安装记录，首次迁移也要先手动备份并移出旧技能。升级前先看[变更记录](CHANGELOG.md)或 GitHub Release；不要把备份留在技能扫描目录中。
 
-升级前记录来源、版本与提交，备份旧包到技能扫描目录之外，对比本地差异。手动移出待换包后复制新版，复测同一问题；失败时移出新版并恢复备份。不要把备份留在扫描目录中。当前为未发布预览，不提供自动更新。
+在目标项目启动会话，核对可用技能名，再问「使用 development，仅解释缺测和零值如何区分，不改文件」。预期能说明可空值、质量和测试样本。DSH Desktop 0.3.0-rc.5 已在本仓库通过项目级 `.dsh/skills` 目录联接发现并加载四个入口；该本地联接不入库。新克隆仓库只有源码，按上述步骤复制使用。其他宿主和远程 CLI 未验证。升级前记录来源、版本与提交，不要把备份留在技能扫描目录中。
 
 ## 离线验证
 
@@ -68,8 +88,12 @@ dotnet test ./tests/Skills.Tests
 ./tests/Copy-Skills.Tests.ps1
 ```
 
-若修改 GitHub 安装入口，另用 Node.js 运行 `node --test tests/install.test.cjs`，覆盖预览、单包、整批复制及跨目录冲突。
+若修改安装、更新或发布入口，另用 Node.js 运行 `node --test tests/install.test.cjs tests/release.test.cjs`，覆盖安装、更新拒绝本地修改、发布版本校验及跨目录冲突。
 
-测试内容：[独立包检查](tests/Skills.Tests/SkillPackageTests.cs)、[C42 命令阶段示例](examples/Backend/CommandProgress.cs)、[阶段断言](tests/Skills.Tests/CommandProgressTests.cs)、临时项目复制与冲突保护。另见 [路由与人工验收](tests/routing.md)。示例不是控制程序，不能证明真实设备只动作一次。
+测试内容：[独立包检查](tests/Skills.Tests/SkillPackageTests.cs)、[C42 命令阶段示例](examples/Backend/CommandProgress.cs)、[阶段断言](tests/Skills.Tests/CommandProgressTests.cs)、临时项目复制与冲突保护、安装更新与发布元数据校验。另见 [路由与人工验收](tests/routing.md)。示例不是控制程序，不能证明真实设备只动作一次。
 
-[变更记录](CHANGELOG.md) · [如何补充规范](CONTRIBUTING.md)
+## 许可证
+
+本项目采用 [MIT 许可证](LICENSE)。
+
+[变更记录](CHANGELOG.md) · [如何补充规范](CONTRIBUTING.md) · [版本发布](CONTRIBUTING.md#维护者发布)
