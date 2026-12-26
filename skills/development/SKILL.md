@@ -18,7 +18,7 @@ description: 在已有工业数字孪生、IoT 与机械控制契约内实现功
 
 新项目默认只实现采集、查询和展示。仅做监测时不生成控制端点、命令订阅、PLC 控制写入或调度模块。远程控制和自动调度分别按已确认的需求增加。
 
-默认只实现一个 `Backend` 和多个单机 `Edge` 实例。Backend 向前端和 Unity 提供 REST API 和 SignalR 实时推送，负责 PostgreSQL 与 TimescaleDB 的写入、处理和查询。Edge 通过 TCP 收发 PLC 报文。实现 Edge 时先读下方「设备接入」，在启动处按配置组合机型对象、PLC 协议和驱动。Backend 和 Edge 通过各自的 Communication/Mqtt 适配器发布与订阅，业务对象只处理业务数据。
+默认只实现一个 `Backend` 和多个单机 `Edge` 实例。Backend 向前端和 Unity 提供 REST API 和 SignalR 实时推送，负责 PostgreSQL 业务数据；实时状态默认只存内存，观测历史默认不保存，项目明确提出曲线、追溯或分析需求时才按设备和属性增加 TimescaleDB 历史。Edge 通过 TCP 收发 PLC 报文。实现 Edge 时先读下方「设备接入」，在启动处按配置组合机型对象、PLC 协议和驱动。Backend 和 Edge 通过各自的 Communication/Mqtt 适配器发布与订阅，业务对象只处理业务数据。
 
 新项目的仓库级目录用小写（如 `src/`、`tests/`），C# 项目目录及内部源码目录用 PascalCase。Backend 业务模块和 Edge 机型模块从每类首个文件起就按职责建目录，目录名用单数（如 `Model/`、`Service/`），不预建空目录。业务对象放在 `Model/`，REST 入参和出参放在 `Dto/`，数据库映射实体放在 `Entity/`，MQTT 载荷放在 `Message/`。对象转换放在所属模块的 `Mapper/`，普通字段优先复用映射组件。Service 调用本模块 `Validator/` 下的校验器检查请求参数。两端各设 `Communication/Mqtt/`，Edge 的 TCP 驱动放在 `Communication/Tcp/`，Backend 的实时推送放在 `Communication/SignalR/`。应用级配置类放在项目根目录的 `Config/`，通信和业务配置类放在所属模块的 `Config/`。Service 按实际业务职责拆分。多个 Service 需要按顺序协作时，由一个协调 Service 安排步骤。模块内可直接调用。接口放在所属模块的 `Interface/`，服务实现放在 `Service/`，不建 `Impl/` 或添加 `Impl` 后缀。跨模块只调用公开接口，多个独立消费者需要响应同一事实时再用事件。独立业务类各用一个同名文件。测试按业务链路组织，从输入验证到可观察的结果，无需逐个源文件配测试。Edge 机型测试放在 `tests/Edge.Tests/Machines/<机型>/`，测试类按机型和业务链路命名。让命名说明做什么，注释解释约束来源和误改后果。修改规则时同步更新相关注释。
 
@@ -30,8 +30,8 @@ description: 在已有工业数字孪生、IoT 与机械控制契约内实现功
 
 ## 按需读取，不要一次加载全部
 
-- REST 入口、用例、状态、常量、工具类、基础与业务配置拆分、重启生效：[工程组织](references/engineering/implementation.md)
-- [C# 写法](references/languages/csharp/conventions.md) 集中维护编码风格与 Clean Code 规则，涵盖 Java 转 C#、命名、注释、异步、DI 注册与 Worker 作用域。需要自动检查时参考[可合并的 .editorconfig 示例](assets/editorconfig/.editorconfig.example)
+- REST 入口与路由、认证和接口文档、健康检查、对象职责与继承、配置拆分：[工程组织](references/engineering/implementation.md)
+- [C# 写法](references/languages/csharp/conventions.md) 集中维护编码风格与 Clean Code 规则，涵盖 Java 转 C#、命名（含 `Base` 前缀与不加 `Async` 后缀）、注释、异步、DI 注册与 Worker 作用域。需要自动检查时参考[可合并的 .editorconfig 示例](assets/editorconfig/.editorconfig.example)
 - TCP 驱动与各机型的 PLC 协议（`Machines/<机型>/Protocol/`）：[设备接入](references/device-integration/drivers.md)
 - 刮板机离线采集链路的完整 xUnit 示例，运行步骤见「设备接入」。整包复制 `assets/scraper-collection/`，包含 [Edge.csproj](assets/scraper-collection/src/Edge/Edge.csproj)、[ScraperMachine.cs](assets/scraper-collection/src/Edge/Machines/Scraper/ScraperMachine.cs)、[ScraperV1.cs](assets/scraper-collection/src/Edge/Machines/Scraper/Protocol/ScraperV1.cs)、[ScraperState.cs](assets/scraper-collection/src/Edge/Machines/Scraper/Model/ScraperState.cs)、[Edge.Tests.csproj](assets/scraper-collection/tests/Edge.Tests/Edge.Tests.csproj) 和 [ScraperCollectionTests.cs](assets/scraper-collection/tests/Edge.Tests/Machines/Scraper/ScraperCollectionTests.cs)。
 - TCP 断线重连沿用上述采集示例。见 [TcpConfig.cs](assets/scraper-collection/src/Edge/Config/TcpConfig.cs)、[TcpConnectionService.cs](assets/scraper-collection/src/Edge/Communication/Tcp/Service/TcpConnectionService.cs)、[测试配置](assets/scraper-collection/tests/Edge.Tests/appsettings.json) 和 [ScraperReconnectTests.cs](assets/scraper-collection/tests/Edge.Tests/Machines/Scraper/ScraperReconnectTests.cs)。
@@ -39,7 +39,7 @@ description: 在已有工业数字孪生、IoT 与机械控制契约内实现功
 - 多机型优先使用 Factory 校验选择、DI 创建实例。离线示例见上方「设备接入」，完整文件包括[EdgeConfig.cs](assets/edge-factory/Config/EdgeConfig.cs)、[EdgeFactory.csproj](assets/edge-factory/EdgeFactory.csproj)、[MachineFactory.cs](assets/edge-factory/Factory/MachineFactory.cs)、[DischargerMachine.cs](assets/edge-factory/Machines/Discharger/DischargerMachine.cs)、[IMachine.cs](assets/edge-factory/Machines/Interface/IMachine.cs)、[ScraperMachine.cs](assets/edge-factory/Machines/Scraper/ScraperMachine.cs)、[ShipLoaderMachine.cs](assets/edge-factory/Machines/ShipLoader/ShipLoaderMachine.cs)、[Program.cs](assets/edge-factory/Program.cs)、[appsettings.json](assets/edge-factory/appsettings.json)。
 - 前端与 Unity 实时更新、订阅授权、快照衔接：[SignalR 推送](references/messaging/signalr.md)
 - MQTT 消息映射、订阅、去重与回显匹配：[消息处理](references/messaging/receipts.md)
-- 新项目 Backend 的 Service 通过所属模块的 `Repository/` 读写数据库，暂优先使用 SqlSugar，已有项目沿用现有 ORM。PostgreSQL、TimescaleDB、事务与恢复见[持久化](references/persistence/transactions.md)
+- 新项目 Backend 的 Service 通过所属模块的 `Repository/` 读写数据库，暂优先使用 SqlSugar，已有项目沿用现有 ORM。表结构 Code First、公共字段、AOP 时间维护、枚举存储、事务与恢复见[持久化](references/persistence/transactions.md)
 - 断线按配置的固定间隔重连与等待日志、异常捕获与传递、命令关联、结构化日志与文本前三列对齐、日志分目录、按大小滚动与手动清理、抓帧：[可观测性](references/observability/events.md)
 - 交付前按风险核对：[实现自检表](assets/checklists/delivery.md)
 

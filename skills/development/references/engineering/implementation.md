@@ -51,6 +51,12 @@
 
 **Controller 保持轻量。** 只负责路由、绑定请求、读取已认证的身份上下文、调用 Service 和返回 HTTP 响应。身份认证与未处理异常由中间件统一处理。Controller 不直接访问 Repository 或数据库，不编写业务判断、复杂对象转换或通信逻辑。默认不生成前端或 Unity 工程。
 
+**认证按启用的能力决定。** 只做采集、查询和展示的隔离内网项目可以先不引入登录认证；一旦开放控制、配置修改、数据写入或敏感数据查询，就必须能确认调用方身份并校验权限。新项目需要认证时采用 ASP.NET Core 自带的 JWT Bearer，REST 和 SignalR 使用同一身份体系；身份不明时不得放行控制类写操作。认证不能替代机械安全校验，权限通过只说明可以提交意图，不证明动作获准执行。
+
+**接口文档所有环境默认生成并启用。** 新项目默认启用 OpenAPI 接口文档及 Swagger UI，并在所有环境可访问，不按开发、生产环境维护两套开关配置。现场有明确安全或合规要求时，再按要求关闭、加访问限制或脱敏。文档只描述和调用接口，不绕过认证、权限或控制校验；控制类接口仍须通过原有全部业务检查。
+
+**默认提供一个简单的存活健康检查接口。** 新项目提供只读的 `GET /api/v1/system/health`，只返回 Backend 进程是否存活，例如 `{"status":"Healthy"}`。该接口不查数据库、MQTT、PLC 或现场设备，不执行控制动作；数据库或依赖就绪检查只有在项目明确需要时才增加。
+
 例如创建设备时，Controller 将请求交给 `DeviceService`。Service 调用 `DeviceCreateValidator` 校验参数，核对业务权限，协调 Model 和 Repository；Model 判断自身状态，Repository 执行数据库操作。REST 与 MQTT 入口复用业务用例，不能只在 Controller 检查设备权限。离线验证时，用 Service 替身核对请求绑定和响应映射，再单独验证校验失败时 Service 不写库。
 
 新接口依次写 `/api`、版本（`v1`、`v2`）、功能单数名（`device`、`task`）、小驼峰操作名。操作示例：`create`、`delete`、`update`、`detail`、`list`；批量用 `batchCreate`、`batchDelete`、`batchUpdate`。默认不加路径参数，确有必要时才追加到操作名之后。保留已有客户端契约。

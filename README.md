@@ -13,7 +13,7 @@
 | 证明变更可靠 | [quality](skills/quality/SKILL.md) | 只审查订阅器，重连会不会重复注册？给出代码证据和模拟用例，不改文件。 |
 | 定位已经发生的问题 | [troubleshooting](skills/troubleshooting/SKILL.md) | D1 等待动作 17，但日志只有回显 16。最后能确认到哪？下一步先看什么？ |
 
-开发范围默认只有 `Backend` 和 `Edge`。前端与 Unity 通过 REST API 提交请求、读取快照和历史，通过 [SignalR](skills/development/references/messaging/signalr.md) 接收设备状态与命令进度，无需定时查询。Backend 维护 PostgreSQL 业务数据与 TimescaleDB 时序数据，通过 MQTT 双向收发消息。Edge 通过 TCP 与 PLC 双向通信。
+开发范围默认只有 `Backend` 和 `Edge`。前端与 Unity 通过 REST API 提交请求、读取快照和历史，通过 [SignalR](skills/development/references/messaging/signalr.md) 接收设备状态与命令进度，无需定时查询。Backend 维护 PostgreSQL 业务数据，实时状态默认只在内存，观测历史按需求保存到 TimescaleDB；通过 MQTT 双向收发消息。Edge 通过 TCP 与 PLC 双向通信。
 
 新项目默认由一个 `Backend` 对接多个 `Edge` 实例，每个实例绑定一台机器。各实例共用发布包，启动时按配置选择机型业务、PLC 点表协议和通信驱动。两端通过 MQTT 发布与订阅，先约定[消息契约](skills/architecture/references/data-and-contracts/evidence.md)，按需提取共享类型。参见[十条核心架构原则](skills/architecture/references/system-design/principles.md)、[项目结构与对象职责](skills/architecture/references/system-design/boundaries.md)和[机型装配](skills/development/references/device-integration/drivers.md)。
 

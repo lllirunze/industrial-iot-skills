@@ -82,7 +82,7 @@
 - [x] 机型入口、实时状态和配置分开维护，复杂判断按需独立成 Rule。见[刮板机职责划分](skills/development/references/device-integration/drivers.md)。
 - [x] 多机型默认采用接口与组合。公共能力由 IMachine 声明，通用逻辑通过组件复用，专属行为留在各机型。见[三种机型示例](skills/development/references/device-integration/drivers.md)。
 - [x] 区分连接状态、最后可信位置和调度可用性，明确各自的维护者。见[状态归属](skills/architecture/references/system-design/boundaries.md)。
-- [x] Edge 和 Backend 默认只在内存维护实时快照，不单建当前状态表。仅按长期留存需求保存观测历史。重启后等待有效新观测。见[存储与恢复验证](skills/development/references/persistence/transactions.md)。
+- [x] Edge 和 Backend 默认只在内存维护实时快照，不单建当前状态表。历史默认不保存，项目明确提出曲线、追溯或分析需求时再按设备和属性保存。重启后等待有效新观测。见[存储与恢复验证](skills/development/references/persistence/transactions.md)。
 - [x] 优先复用现有组件和二方件，避免重复封装。默认不加 Redis，新增中间件前评估需求和运维成本。见[组件选型](skills/architecture/references/system-design/principles.md)。
 - [x] 断线默认保留最后可信值和原采样时间并标明失效，允许按现场与属性调整展示。见[断线、重连、乱序和缺测验收样本](skills/architecture/references/digital-twin/synchronization.md)。
 - [x] 普通设备状态按配置周期全量上报，数值不变也发送，不做差量比对。重复采样标识不重复触发业务，质量随快照传递。见[三周期样例](skills/development/references/messaging/receipts.md)。
