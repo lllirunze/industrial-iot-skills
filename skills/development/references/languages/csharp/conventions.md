@@ -2,6 +2,8 @@
 
 先从项目目录核对 `global.json` 和 `dotnet --version`，再看项目文件与 `Directory.Build.props` 中生效的 `TargetFramework` / `TargetFrameworks`、`LangVersion`、可空设置和分析器。即使用 SDK 10 构建 `net8.0`，也要按 `net8.0` 选择可用 API。多目标项目逐个验证受影响的目标，未经要求不升级框架。
 
+**新项目默认启用可空引用类型检查**，在项目文件中设置 `<Nullable>enable</Nullable>`。可为空的引用类型写成 `string?`，不应为了消除警告到处用 `!` 掩盖可能为空的事实；缺测和真实值分别表达。已有项目沿用原设置，不为统一风格批量迁移。
+
 ## 编码风格以微软约定为先
 
 - **新项目**优先采用 [Microsoft 常用 C# 编码约定](https://learn.microsoft.com/en-us/dotnet/csharp/fundamentals/coding-style/coding-conventions)。微软未明确规定或有多种写法时，优先选团队容易读懂和维护的写法。需要偏离默认约定时，写明业务理由和适用范围。
@@ -67,7 +69,7 @@ public sealed record ScraperState(decimal? ChainSpeedMps);
 
 ### 目录与业务语义
 
-新项目按团队约定使用小写的仓库级目录（`src/`、`tests/`、`docs/`、`scripts/`）。C# 项目目录及内部源码目录用 PascalCase，模块内的职责目录用单数。检查命名空间时，从项目的根命名空间开始逐段核对。例如根命名空间为 `Edge` 时，`src/Edge/Machines/Scraper/Service/ScraperStateService.cs` 对应 `Edge.Machines.Scraper.Service`，避免把仓库目录 `src` 写入命名空间。已有项目沿用其目录和命名空间约定。
+新项目按团队约定使用小写的仓库级目录（`src/`、`tests/`、`docs/`、`tool/`）。C# 项目目录及内部源码目录用 PascalCase，模块内的职责目录用单数。检查命名空间时，从项目的根命名空间开始逐段核对。例如根命名空间为 `Edge` 时，`src/Edge/Machines/Scraper/Service/ScraperStateService.cs` 对应 `Edge.Machines.Scraper.Service`，避免把仓库目录 `src` 写入命名空间。已有项目沿用其目录和命名空间约定。
 
 团队应让名字表达事实：`IsOnline` 描述链路，`HasFreshFeedback` 描述证据，`CanStart` 才是综合判定。分开 `RawPositionCount`、`MeasuredPositionM`、`TargetPositionM`、`EstimatedPositionM`；时长用 `TimeSpan` 或标明 `ElapsedMs`。`Enqueue`、`Publish`、`WriteFrame`、`MatchEcho`、`ConfirmCompletion` 各承诺一个阶段，避免 `SendSuccess`。已发布 JSON 字段、数据库列、协议值和公共 API 保持不变，必要时显式映射并用旧样本验证。
 

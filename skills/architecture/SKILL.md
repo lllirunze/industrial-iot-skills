@@ -24,8 +24,8 @@ description: 设计工业 IoT 和数字孪生系统，从零规划 C# 项目、�
 
 ## 只读与当前决定有关的资料
 
-- 状态归属、模块目录、常量与工具类边界、继承与组合、两端通信和存储 → [系统设计](references/system-design/boundaries.md)
+- 状态归属、模块目录、常量与工具类边界、小工具与脚本、继承与组合、两端通信和存储 → [系统设计](references/system-design/boundaries.md)
 - 资产、质量、时间与三维回放 → [孪生同步](references/digital-twin/synchronization.md)
-- 多机型、基础与业务配置拆分、重启生效、控制权与断网 → [云边边界](references/cloud-edge/ownership.md)
+- 多机型、部署方式、基础与业务配置拆分、重启生效、控制权与断网 → [云边边界](references/cloud-edge/ownership.md)
 - REST 路由与 HTTP 方法、接口响应与分页、MQTT 方向、Contracts 取舍、状态机与事务 → [契约设计](references/data-and-contracts/evidence.md)
 - 需要落档时选填 [决策、孪生和动作卡](assets/templates/design.md)，不强制生成报告。

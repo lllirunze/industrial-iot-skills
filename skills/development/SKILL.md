@@ -30,7 +30,7 @@ description: 在已有工业数字孪生、IoT 与机械控制契约内实现功
 
 ## 按需读取，不要一次加载全部
 
-- REST 入口与路由、认证和接口文档、健康检查、对象职责与继承、配置拆分：[工程组织](references/engineering/implementation.md)
+- REST 入口与路由、认证和接口文档、健康检查、对象职责与继承、小工具与脚本、配置拆分：[工程组织](references/engineering/implementation.md)
 - [C# 写法](references/languages/csharp/conventions.md) 集中维护编码风格与 Clean Code 规则，涵盖 Java 转 C#、命名（含 `Base` 前缀与不加 `Async` 后缀）、注释、异步、DI 注册与 Worker 作用域。需要自动检查时参考[可合并的 .editorconfig 示例](assets/editorconfig/.editorconfig.example)
 - TCP 驱动与各机型的 PLC 协议（`Machines/<机型>/Protocol/`）：[设备接入](references/device-integration/drivers.md)
 - 刮板机离线采集链路的完整 xUnit 示例，运行步骤见「设备接入」。整包复制 `assets/scraper-collection/`，包含 [Edge.csproj](assets/scraper-collection/src/Edge/Edge.csproj)、[ScraperMachine.cs](assets/scraper-collection/src/Edge/Machines/Scraper/ScraperMachine.cs)、[ScraperV1.cs](assets/scraper-collection/src/Edge/Machines/Scraper/Protocol/ScraperV1.cs)、[ScraperState.cs](assets/scraper-collection/src/Edge/Machines/Scraper/Model/ScraperState.cs)、[Edge.Tests.csproj](assets/scraper-collection/tests/Edge.Tests/Edge.Tests.csproj) 和 [ScraperCollectionTests.cs](assets/scraper-collection/tests/Edge.Tests/Machines/Scraper/ScraperCollectionTests.cs)。
