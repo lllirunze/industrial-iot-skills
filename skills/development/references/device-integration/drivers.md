@@ -80,11 +80,11 @@ return services.GetRequiredKeyedService<IMachine>(config.MachineType);
 下面的离线片段演示采集和上报同周期时，每轮发送完整快照，需项目提供采集接口及协议实现。如果上报有独立周期，采集端只更新快照，由 ReportWorker 定期读取并发布，见[后台任务分工](../engineering/implementation.md)。
 
 ```csharp
-// 轮询示例中，ReadAsync 通过连接的统一接收入口取得匹配帧。
-var frame = await tcpService.ReadAsync(protocol.ReadPlan, cancellationToken);
+// 轮询示例中，Read 通过连接的统一接收入口取得匹配帧。
+var frame = await tcpService.Read(protocol.ReadPlan, cancellationToken);
 var sample = protocol.Decode(frame);
 var snapshot = machine.Observe(sample);
-await publisher.PublishAsync(snapshot, cancellationToken);
+await publisher.Publish(snapshot, cancellationToken);
 ```
 
 同一观测入口允许不同业务规则。例如装船机对象维护臂架伸出长度的最后有效值，抛料机对象维护抛轮转速。对象只接受匹配本机与属性的观测，避免用一个含所有机型可空字段的大类。纯字节换算仍可用函数。
@@ -174,7 +174,7 @@ dotnet test ./tests/Edge.Tests/Edge.Tests.csproj --filter FullyQualifiedName~Scr
 3. 新连接建立时旧值仍失效。新会话读完 `00 64` 后链速更新为 1.0 m/s，采样版本从 1 变为 2。
 4. 另一个测试在首次失败的延时期间取消，确认没有第二次尝试和恢复日志。
 
-实际接入时由单个接收循环结束旧会话、标记失效并调用 `ReconnectAsync`。传入的驱动委托负责响应取消、校验设备身份、清理失败连接，调用方负责释放返回的新会话。示例只验证离线恢复逻辑，未验证真实握手、驱动超时或现场设备。
+实际接入时由单个接收循环结束旧会话、标记失效并调用 `Reconnect`。传入的驱动委托负责响应取消、校验设备身份、清理失败连接，调用方负责释放返回的新会话。示例只验证离线恢复逻辑，未验证真实握手、驱动超时或现场设备。
 
 ### 刮板机如何按职责拆分
 
@@ -246,8 +246,8 @@ public static class PositionCodec
 
 其他模块只通过 `Edge/Communication/Tcp/Interface/ITcpService.cs` 调用 TCP 能力。Edge 启动时绑定 `Service/TcpService.cs`，离线测试由 `Edge.Tests` 注入实现同一契约的测试替身。业务调用方不直接依赖内部服务或底层连接。
 
-- `TcpService` 协调连接、收发和可选心跳。轮询用的 `ReadAsync` 等待统一接收循环分发匹配帧，不另开读循环。主动上报也从该循环分发。
-- `SendAsync` 将已编码的报文交给发送服务。写入成功只证明本机写入。点表编解码仍归机型的 `Protocol/`。
+- `TcpService` 协调连接、收发和可选心跳。轮询用的 `Read` 等待统一接收循环分发匹配帧，不另开读循环。主动上报也从该循环分发。
+- `Send` 将已编码的报文交给发送服务。写入成功只证明本机写入。点表编解码仍归机型的 `Protocol/`。
 - 离线替换 `ITcpService`，验证同一采集流程可使用样本帧，无需启动真实连接。检查调用方没有直接注入 `TcpSendService` 或 `TcpReceiveService`。
 
 ### 一个会话如何分工

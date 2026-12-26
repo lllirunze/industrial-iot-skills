@@ -25,18 +25,18 @@ public sealed class TcpConnectionService
     }
 
     /// <summary>旧会话结束后，由唯一接收循环调用，持续重试可恢复的连接故障。</summary>
-    /// <param name="connectVerifiedAsync">响应取消、清理失败连接并校验会话身份的建连委托。</param>
+    /// <param name="connectVerified">响应取消、清理失败连接并校验会话身份的建连委托。</param>
     /// <param name="stopping">宿主关闭时取消重试和等待。</param>
     /// <returns>由调用方负责释放的新会话流。</returns>
     /// <exception cref="SocketException">建连委托抛出重试范围以外的套接字错误。</exception>
     /// <exception cref="OperationCanceledException">宿主请求停止。</exception>
-    public async Task<Stream> ReconnectAsync(
-        Func<CancellationToken, Task<Stream>> connectVerifiedAsync,
+    public async Task<Stream> Reconnect(
+        Func<CancellationToken, Task<Stream>> connectVerified,
         CancellationToken stopping)
     {
         stopping.ThrowIfCancellationRequested();
         _logger.LogWarning("TCP 连接中断，开始等待恢复");
-        (Stream session, int attempts) = await WaitForSessionAsync(connectVerifiedAsync, stopping);
+        (Stream session, int attempts) = await WaitForSession(connectVerified, stopping);
         if (stopping.IsCancellationRequested)
         {
             await session.DisposeAsync();
@@ -47,8 +47,8 @@ public sealed class TcpConnectionService
         return session;
     }
 
-    private async Task<(Stream Session, int Attempts)> WaitForSessionAsync(
-        Func<CancellationToken, Task<Stream>> connectVerifiedAsync,
+    private async Task<(Stream Session, int Attempts)> WaitForSession(
+        Func<CancellationToken, Task<Stream>> connectVerified,
         CancellationToken stopping)
     {
         stopping.ThrowIfCancellationRequested();
@@ -58,7 +58,7 @@ public sealed class TcpConnectionService
 
         // 即使一次连接耗时很长，等待日志也按自己的周期输出。
         using var timer = new PeriodicTimer(TimeSpan.FromSeconds(_config.WaitingLogIntervalSeconds));
-        async Task ReportAsync()
+        async Task Report()
         {
             while (await timer.WaitForNextTickAsync())
             {
@@ -67,14 +67,14 @@ public sealed class TcpConnectionService
             }
         }
 
-        Task reporting = ReportAsync();
+        Task reporting = Report();
         try
         {
             while (true)
             {
                 stopping.ThrowIfCancellationRequested();
                 Interlocked.Increment(ref attempts);
-                (Stream? session, string failure) = await TryConnectAsync(connectVerifiedAsync, stopping);
+                (Stream? session, string failure) = await TryConnect(connectVerified, stopping);
                 if (session is not null)
                 {
                     return (session, attempts);
@@ -91,15 +91,15 @@ public sealed class TcpConnectionService
         }
     }
 
-    private async Task<(Stream? Session, string Failure)> TryConnectAsync(
-        Func<CancellationToken, Task<Stream>> connectVerifiedAsync,
+    private async Task<(Stream? Session, string Failure)> TryConnect(
+        Func<CancellationToken, Task<Stream>> connectVerified,
         CancellationToken stopping)
     {
         using CancellationTokenSource attempt = CancellationTokenSource.CreateLinkedTokenSource(stopping);
         attempt.CancelAfter(TimeSpan.FromSeconds(_config.ConnectTimeoutSeconds));
         try
         {
-            return (await connectVerifiedAsync(attempt.Token), string.Empty);
+            return (await connectVerified(attempt.Token), string.Empty);
         }
         catch (OperationCanceledException) when (!stopping.IsCancellationRequested && attempt.IsCancellationRequested)
         {

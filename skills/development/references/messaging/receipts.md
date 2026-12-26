@@ -20,6 +20,12 @@ Backend 和 Edge 各自在 `Communication/Mqtt/` 下按以下职责组织代码�
 
 **离线验证** 用模拟客户端连续重连两次，分别覆盖会话恢复和新建。向同一主题注入一条匹配消息，检查每个预期处理器只被调用一次。此检查只验证回调注册，不保证网络消息只投递一次。
 
+**JSON 字段与枚举**：新项目 REST API、SignalR、MQTT 的 JSON 字段统一用 `camelCase`，C# 属性保留 `PascalCase`。复用序列化组件自动转换属性名，例如 System.Text.Json 设置 `PropertyNamingPolicy = JsonNamingPolicy.CamelCase`。枚举值保留英文拼写，中文交给展示端。既有契约不静默改名或改码。
+
+分别序列化三个通道的样本并核对原始 JSON：`DeviceId` 和 `TaskStatus` 应输出为 `{"deviceId":"D01","taskStatus":"Running"}`，而不是 `TaskStatus` 或 `"running"`。不能只靠反序列化成功判断大小写正确，也不要假定 REST 配置自动作用于其他通道。
+
+PLC 发送由 Edge 机型协议单独编码。新协议的枚举显式从 `0` 编号，不依赖声明顺序。例如虚构的单字节模式字段约定 `Manual = 0, Auto = 1`，离线断言 `Auto` 编码为 `0x01`，而不是文本 `"1"` 或 `"Auto"`。实际码值、位宽和端序遵循已确认点表；未知值不得回退为 `0` 下发。
+
 ## 先打通一条只读观测
 
 Backend 和 Edge 各自把连接、Topic、序列化和订阅放在 `Communication/Mqtt/`。首版直接使用 MQTT 客户端适配器，无需另建消息队列、通用总线或共享类库。用项目中的主题表和 JSON 样本固定消息契约。若已有 Contracts，沿用其中的稳定消息类型。

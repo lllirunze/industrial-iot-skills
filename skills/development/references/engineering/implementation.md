@@ -43,16 +43,59 @@
 
 ## Backend 的 REST 入口
 
-在 `Backend/Api` 或已有业务模块的端点中处理身份上下文、路由、请求绑定和响应映射。REST 与 MQTT 入口都调用业务用例，避免 Controller 直接发送 TCP 帧、订阅 MQTT 或拼接 SQL。默认不生成前端或 Unity 工程。
+**Controller 放在所属业务模块的 `Controller/` 目录。** 新项目例如 `Backend/Device/Controller/DeviceController.cs`、`Backend/Task/Controller/TaskController.cs`。不在 Backend 根目录集中存放控制器。模块没有 HTTP 入口时不建空目录，已有项目沿用原有结构。
+
+**Controller、Service 和 Repository 按职责拆分，不要求一一对应。** 例如 `DeviceController` 的管理、状态查询和历史查询接口可以分别调用 `DeviceService`、`DeviceStateService` 和 `DeviceHistoryService`。多个 Service 可以复用同一 Repository，一个 Service 也可以按需调用多个 Repository。只有同一请求需要按顺序协调多个 Service 时，才由协调 Service 组织流程，不在 Controller 中编排。新增历史查询时，检查现有入口和仓储能否复用，不为凑齐三层而新建类。
+
+**自定义方法不加 `Async` 后缀，省略类名已说明的业务对象。** 例如 `DeviceController` 用 `Create`、`Update`、`Delete`、`GetDetail`、`GetList`、`BatchCreate`。Service 表达业务意图，如 `await deviceService.Create(request)`；Repository 表达存储操作，如 `await deviceRepository.Insert(entity)`。有歧义时保留对象名，如 `GetAlarmHistory`。核对实际路由，例如 `GetDetail` 仍映射到 `/api/v1/device/detail`。
+
+**Controller 保持轻量。** 只负责路由、绑定请求、读取已认证的身份上下文、调用 Service 和返回 HTTP 响应。身份认证与未处理异常由中间件统一处理。Controller 不直接访问 Repository 或数据库，不编写业务判断、复杂对象转换或通信逻辑。默认不生成前端或 Unity 工程。
+
+例如创建设备时，Controller 将请求交给 `DeviceService`。Service 调用 `DeviceCreateValidator` 校验参数，核对业务权限，协调 Model 和 Repository；Model 判断自身状态，Repository 执行数据库操作。REST 与 MQTT 入口复用业务用例，不能只在 Controller 检查设备权限。离线验证时，用 Service 替身核对请求绑定和响应映射，再单独验证校验失败时 Service 不写库。
+
+新接口依次写 `/api`、版本（`v1`、`v2`）、功能单数名（`device`、`task`）、小驼峰操作名。操作示例：`create`、`delete`、`update`、`detail`、`list`；批量用 `batchCreate`、`batchDelete`、`batchUpdate`。默认不加路径参数，确有必要时才追加到操作名之后。保留已有客户端契约。
+
+### HTTP 方法与参数绑定
+
+| 操作 | 示例请求 | 参数来源 |
+|---|---|---|
+| 详情、普通列表 | `GET /api/v1/device/detail?deviceId=D03`、`GET /api/v1/device/list` | Query，列表不要求设备编号 |
+| 复杂条件查询 | `POST /api/v1/device/search` | JSON Body，传组合筛选条件，只读 |
+| 创建、批量创建 | `POST /api/v1/device/create`、`POST /api/v1/device/batchCreate` | JSON Body，单项或批量创建参数 |
+| 完整更新、批量完整更新 | `PUT /api/v1/device/update`、`PUT /api/v1/device/batchUpdate` | JSON Body，每项含目标编号及完整可写字段 |
+| 单项删除 | `DELETE /api/v1/device/delete?deviceId=D03` | Query，不依赖 DELETE 请求体 |
+| 批量删除 | `POST /api/v1/device/batchDelete` | JSON Body，例如 `{"deviceIds":["D03","D04"]}` |
+| 机械控制 | `POST /api/v1/device/submitCommand` | JSON Body，明确目标、动作和契约要求的关联标识 |
+
+PUT 不用于追加或触发动作。离线验证重复提交同一完整更新不会新增记录或触发控制。单项删除、批量删除分别验证 Query 和 Body 绑定，删除策略及引用检查仍由业务契约决定。单机命令缺少 `deviceId` 时拒绝，不得发布命令。
+
+### 列表与分页共用 list
+
+- `GET /api/v1/device/list`：不传分页参数，按普通列表查询。
+- `GET /api/v1/device/list?pageindex=1&pagesize=20`：同一入口按页查询，不另建 `page` 路由。Query 名全小写，C# 属性为 `PageIndex`、`PageSize`。在请求边界用可空参数区分未传和显式传值，不靠默认整数值判断是否分页。
+
+`pageindex` 从 1 开始。页码小于 1 或两项只传一项时返回 HTTP 400，不执行查询，也不退回普通列表。
+
+分页与不分页共用同一响应类型。`data.total` 统计授权和筛选后、分页前的记录总数，`data.items` 始终为数组。未分页时可直接用返回列表的条数作为总数，不额外查库。
+
+离线用按编号稳定排序的 21 台设备验证：不分页和 `pagesize=20` 的前两页均返回 `total: 21`，`items` 分别有 21、20、1 条。第 0 页被拒绝。筛选无匹配时两种模式都返回 `{"total":0,"items":[]}` 作为 `data`。
+
+### 观测与命令示例
 
 | 示例请求 | 后端行为 |
 |---|---|
-| `GET /api/devices/D03/state` | 读取授权范围内的当前快照，返回属性、单位、质量与采样时间。没有数据时明确缺测 |
-| `GET /api/devices/D03/history?property=BoomExtension&from=...&to=...` | 校验设备权限和时间范围，调用[时序查询](../persistence/transactions.md)，不改变当前状态 |
-| `POST /api/devices/D1/commands` | 转交命令用例校验授权、绑定、占用和业务条件。受理记录提交后可返回 202、命令号和查询地址，后续由[消息处理](../messaging/receipts.md)推进 |
-| `GET /api/commands/C42` | 核对访问权限，返回后端最后确认的阶段。进度变化通过 SignalR 推送 |
+| `GET /api/v1/device/getState?deviceId=D03` | 读取授权范围内的当前快照，返回属性、单位、质量与采样时间。没有数据时明确缺测 |
+| `GET /api/v1/device/getHistory?deviceId=D03&property=BoomExtension&from=...&to=...` | 校验设备权限和时间范围，调用[时序查询](../persistence/transactions.md)，不改变当前状态 |
+| `POST /api/v1/device/submitCommand` | 转交命令用例校验授权、绑定、占用和业务条件。受理记录提交后可返回 202、命令号和查询地址，后续由[消息处理](../messaging/receipts.md)推进 |
+| `GET /api/v1/command/detail?commandId=C42` | 核对访问权限，返回后端最后确认的阶段。进度变化通过 SignalR 推送 |
 
-只做查询时不创建命令入口。离线测试用假发布器断言所有 GET 均不发布命令，提交失败时不返回已受理。
+只做查询时不创建命令入口。离线测试用假发布器断言 GET 和 POST 查询均不发布命令，命令提交失败时不返回已受理。
+
+## REST 响应统一封装一次
+
+新项目在 HTTP 边界复用现有框架或二方件，统一将成功和失败的 JSON 响应映射成 `Result<T>`。例如查询成功返回 HTTP 200 和 `{"code":200,"message":"查询成功","data":{"deviceId":"D01"}}`；设备不存在返回 HTTP 404 和 `{"code":404,"message":"设备不存在","data":null}`。示例用 HTTP 数值作 `code`，已有业务码按契约保留。Service 已返回业务结果时直接映射，不嵌套 `Result<Result<T>>`。
+
+参数错误、未认证、无权限、资源冲突和服务器内部错误分别保留 HTTP 400、401、403、409、500，不把错误改成 200，不向客户端暴露异常堆栈。204 不写响应体。离线测试同时检查实际状态码与响应体，命令受理返回 202 不代表机械完成。
 
 ## Service 按调用方需要区分的结果选择返回方式
 
@@ -85,6 +128,12 @@ MQTT 回调 → 解码消息，交给 PositionUpdateService
 **Model 判断自身状态，Service 负责向外的业务。** 同一位置可以满足一个任务的时效要求，却不满足另一个任务。任务维护自身要求，`DispatchService` 读取位置快照并结合任务要求判断，不让任务主动查位置，也不让 `DevicePosition` 写死所有任务共用的阈值。若已提取纯计算规则 `PositionEligibility`，由 Service 调用，不另设业务入口。
 
 离线验证：固定同一任务的状态，只改变位置快照的采样时间。任务自身的阶段判断应保持不变，Service 的评估结果应随快照是否过期而变化。模拟快照提交失败时，验证协调服务不会把未提交的状态交给调度。
+
+### Backend 统一管理设备实例
+
+在启动处用 `services.AddSingleton<MachineManager>();` 注册设备模块的管理器。设备编号在进程内唯一时，可用私有的 `ConcurrentDictionary<string, BaseMachine>` 管理不同机型；跨站重号时键必须包含站点。管理器不持有作用域内的 Repository，不向调用方暴露字典或可写设备对象。
+
+字典只保障集合操作，不保障对象内多个字段同时更新。由 Service 协调提交后，管理器按设备和版本替换完整的不可变快照。REST 和 SignalR 通过设备模块的公开查询接口读取同一来源。离线只更新 D1，检查两端读到相同版本、旧快照保持不变、D2 不受影响；提交失败时仍读到原版本。
 
 ### 命令阶段示例
 
@@ -126,8 +175,10 @@ Edge 通过组合复用驱动，通过多态替换机型行为。避免把所有
 | `Message/PositionTelemetryMessage.cs` | MQTT 载荷包含设备、位置、单位、质量、采样时间和序号 |
 | `Model/DevicePosition.cs` | 判断是否接纳观测，维护最后可信位置及时间 |
 | `Entity/PositionEntity.cs` | 映射数据库中的位置记录、主键和写入时间 |
-| `Dto/PositionQueryRequest.cs` | 定义 REST 查询入参，例如设备编号 |
+| `Dto/QueryPositionRequest.cs` | 定义 REST 查询入参，例如设备编号 |
 | `Dto/PositionResponse.cs` | 定义 REST 响应，例如最后可信位置、采样时间和当前质量 |
+
+新建 REST DTO 放在所属模块的 `Dto/`。请求按「操作 + 对象 + `Request`」命名，如 `CreateDeviceRequest`、`UpdateDeviceRequest`、`QueryDeviceRequest`；响应以 `Response` 结尾，如 `DeviceResponse`。检查 Controller 签名时，应能从类型名分辨请求与响应，不用 `DeviceDto` 同时表示两者。已有公开类型不为统一命名单独改名。
 
 ### 在所属模块的 Validator 目录校验请求
 

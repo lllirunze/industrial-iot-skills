@@ -10,7 +10,9 @@
 
 ## 命名与注释
 
-遵循 Microsoft .NET 常用约定：类型、方法、属性、事件及公开成员用 PascalCase，参数和局部变量用 camelCase，接口如 `IReceiptStore`，返回可等待结果的异步操作如 `LoadAsync`。已有重写、接口实现按原签名。私有字段采用 `_camelCase`、按业务分文件等可作为团队选择。
+遵循 Microsoft .NET 常用约定：类型、方法、属性、事件及公开成员用 PascalCase，参数和局部变量用 camelCase，接口如 `IReceiptStore`。私有字段采用 `_camelCase`、按业务分文件等可作为团队选择。
+
+**团队命名例外：Backend 和 Edge 自定义方法统一不加 `Async` 后缀。** 方法名表达业务动作，异步性由 `Task`、`Task<T>`、`ValueTask` 等返回类型和调用处的 `await` 表达。不要因此改成同步调用。框架和第三方 API、既有接口实现及重写保留规定签名，例如 `StartAsync`。不要仅为去后缀包装库方法或破坏已发布接口。若同步和异步版本参数相同，不能仅靠返回类型重载，优先保留实际需要的版本。
 
 **专门供继承的基类统一用 `Base` 前缀**，不论抽象还是具体基类。这是团队约定，适用于两端所有模块。例如 `public abstract class BaseMachineTask`，子类声明为 `public class ReclaimTask : BaseMachineTask`。不用 `MachineTaskBase` 后缀，接口仍用 `IMachine`。检查新增基类与文件同名；已有项目遵循明确约定，不为统一前缀批量改名。
 
@@ -27,7 +29,7 @@
 | 常量 | `MAX_FRAME_LENGTH` | `MaxFrameLength` |
 | 枚举成员 | `RUNNING` | `Running` |
 | 布尔值 | `isOnline()` | `IsOnline` |
-| 异步方法 | `loadAsync()` | `LoadAsync()` |
+| 自定义异步方法 | `load()` | `await Load()` |
 | 行业缩写 | `MQTTClient`、`PLCDriver` | `MqttClient`、`PlcDriver` |
 
 **局部变量优先用完整单词。** 这是团队约定。读取设备配置时用 `configuration`，收到报文时用 `message`，读取位置时用 `position`，避免 `config`、`msg`、`pos`。同一作用域内若有多个位置，用 `measuredPosition` 和 `targetPosition` 区分含义。设备标识、协议名和单位沿用项目约定的通用写法，如 `deviceId`、`mqttClient`、`plcDriver`。
@@ -67,7 +69,7 @@ public sealed record ScraperState(decimal? ChainSpeedMps);
 
 新项目按团队约定使用小写的仓库级目录（`src/`、`tests/`、`docs/`、`scripts/`）。C# 项目目录及内部源码目录用 PascalCase，模块内的职责目录用单数。检查命名空间时，从项目的根命名空间开始逐段核对。例如根命名空间为 `Edge` 时，`src/Edge/Machines/Scraper/Service/ScraperStateService.cs` 对应 `Edge.Machines.Scraper.Service`，避免把仓库目录 `src` 写入命名空间。已有项目沿用其目录和命名空间约定。
 
-团队应让名字表达事实：`IsOnline` 描述链路，`HasFreshFeedback` 描述证据，`CanStart` 才是综合判定。分开 `RawPositionCount`、`MeasuredPositionM`、`TargetPositionM`、`EstimatedPositionM`；时长用 `TimeSpan` 或标明 `ElapsedMs`。`EnqueueAsync`、`PublishAsync`、`WriteFrameAsync`、`MatchEcho`、`ConfirmCompletion` 各承诺一个阶段，避免 `SendSuccess`。已发布 JSON 字段、数据库列、协议值和公共 API 保持不变，必要时显式映射并用旧样本验证。
+团队应让名字表达事实：`IsOnline` 描述链路，`HasFreshFeedback` 描述证据，`CanStart` 才是综合判定。分开 `RawPositionCount`、`MeasuredPositionM`、`TargetPositionM`、`EstimatedPositionM`；时长用 `TimeSpan` 或标明 `ElapsedMs`。`Enqueue`、`Publish`、`WriteFrame`、`MatchEcho`、`ConfirmCompletion` 各承诺一个阶段，避免 `SendSuccess`。已发布 JSON 字段、数据库列、协议值和公共 API 保持不变，必要时显式映射并用旧样本验证。
 
 先把长条件提取成具名判断，让主流程按发生顺序读下去。注释写给下一位维护者：公开方法说明输入单位、返回值、异常与副作用；复杂分支交代约束来源、为什么和改错后果。比如把 `// 返回 null` 改为 `// 设备断线时位置未知；填 0 会被当成已回原点。` 修改规则时同步改注释和边界测试，不逐行翻译语法。
 
@@ -199,7 +201,7 @@ services.AddTransient<ReceiptValidator>();
 services.AddHostedService<ReceiptWorker>();
 ```
 
-在 `ReceiptWorker` 中注入作用域工厂。下面是类内片段，接收循环每取到一条回执就调用一次 `ConsumeAsync`。
+在 `ReceiptWorker` 中注入作用域工厂。下面是类内片段，接收循环每取到一条回执就调用一次 `Consume`。
 
 ```csharp
 private readonly IServiceScopeFactory _scopeFactory;
@@ -209,11 +211,11 @@ public ReceiptWorker(IServiceScopeFactory scopeFactory)
     _scopeFactory = scopeFactory;
 }
 
-private async Task ConsumeAsync(Receipt receipt, CancellationToken cancellationToken)
+private async Task Consume(Receipt receipt, CancellationToken cancellationToken)
 {
     await using AsyncServiceScope scope = _scopeFactory.CreateAsyncScope();
     var service = scope.ServiceProvider.GetRequiredService<ReceiptService>();
-    await service.HandleAsync(receipt, cancellationToken);
+    await service.Handle(receipt, cancellationToken);
 }
 ```
 
@@ -228,6 +230,12 @@ private async Task ConsumeAsync(Receipt receipt, CancellationToken cancellationT
 | Stream、ORM 查询 | `IQueryable` 可能延迟执行，在作用域内过滤、投影并物化；查 SQL、索引和调用次数，避免每帧重复远程枚举。 |
 | `try-with-resources` | 自建资源用 `using` / `await using`，容器所建由容器释放。取得信号量后才进入 `try/finally` 释放；测试取消和异常后无泄漏。 |
 | 捕获后包装异常 | 已知拒绝给原因码；基础设施错误在责任边界记录上下文，原样重抛用 `throw;`。并发两条回执，一条失败不能提交另一条的更改。 |
+
+## 按操作类型选择同步或异步
+
+数据库读写、HTTP 请求、MQTT 发布、TCP 收发和文件读写优先使用组件提供的异步 API。内存查询、业务状态判断、PLC 报文编解码和普通计算默认同步。不要为了统一签名给同步判断加 `async`，也不要用 `Task.Run` 包装普通同步方法。已有接口或框架要求的异步签名保持兼容。
+
+例如先 `await stream.ReadAsync(buffer, cancellationToken)` 接收数据，组出完整帧后同步调用 `ScraperV1.DecodeSpeed(payload)`。离线用分段输入验证完整帧只解码一次，并检查取消令牌传到读取操作。
 
 ## 属性默认公开读写
 
@@ -275,7 +283,7 @@ IEnumerable<Device> onlineDevices = devices.Where(device => device.IsOnline);
 
 foreach (Device device in onlineDevices)
 {
-    await deviceService.CollectAsync(device, cancellationToken);
+    await deviceService.Collect(device, cancellationToken);
 }
 ```
 
@@ -340,7 +348,7 @@ public void Apply(ScraperReading reading)
 }
 ```
 
-例如 [TCP 重连示例](../../../assets/scraper-collection/src/Edge/Communication/Tcp/Service/TcpConnectionService.cs) 将恢复入口、等待重试和单次连接分别放入 `ReconnectAsync`、`WaitForSessionAsync` 和 `TryConnectAsync`。拆分后核对方法长度，并复跑断线恢复与取消等待测试。
+例如 [TCP 重连示例](../../../assets/scraper-collection/src/Edge/Communication/Tcp/Service/TcpConnectionService.cs) 将恢复入口、等待重试和单次连接分别放入 `Reconnect`、`WaitForSession` 和 `TryConnect`。拆分后核对方法长度，并复跑断线恢复与取消等待测试。
 
 ## 方法参数数量
 
@@ -351,7 +359,7 @@ public void Apply(ScraperReading reading)
 ```csharp
 public sealed class PageRequest
 {
-    public int PageNumber { get; set; }
+    public int PageIndex { get; set; }
     public int PageSize { get; set; }
 }
 ```
@@ -365,7 +373,7 @@ public sealed class PageRequest
 例如下面的调用合成一行超过 120 个字符，拆开后更容易检查时间范围和分页参数。
 
 ```csharp
-IReadOnlyList<AlarmRecord> history = await scraperAlarmRepository.GetAlarmHistoryAsync(
+IReadOnlyList<AlarmRecord> history = await scraperAlarmRepository.GetAlarmHistory(
     machineCode,
     startTime,
     endTime,
@@ -380,7 +388,7 @@ IReadOnlyList<AlarmRecord> history = await scraperAlarmRepository.GetAlarmHistor
 例如 MQTT 发布接口中的方法声明和对应的调用可分别写成下面这样。
 
 ```csharp
-Task PublishAsync(
+Task Publish(
     string deviceId,
     string topic,
     string message,
@@ -388,7 +396,7 @@ Task PublishAsync(
 ```
 
 ```csharp
-await mqttService.PublishAsync(
+await mqttService.Publish(
     deviceId,
     topic,
     message,
@@ -468,9 +476,9 @@ public void CheckSamples(IEnumerable<Station> stations)
 例如读取报文和检查是否读到报文属于同一步，解析报文和更新设备状态属于下一步。
 
 ```csharp
-public async Task CollectAsync(CancellationToken cancellationToken)
+public async Task Collect(CancellationToken cancellationToken)
 {
-    byte[]? message = await _tcpService.ReadAsync(cancellationToken);
+    byte[]? message = await _tcpService.Read(cancellationToken);
     if (message is null)
     {
         return;

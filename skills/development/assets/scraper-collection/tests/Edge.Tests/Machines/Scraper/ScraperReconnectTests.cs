@@ -31,15 +31,15 @@ public sealed class ScraperReconnectTests
         // 旧连接读完一帧后，只收到下一帧的第一个字节就断开。
         using (var old = new MemoryStream([0x00, 0x50, 0xFF]))
         {
-            await CollectAsync(old);
+            await Collect(old);
             Assert.Equal(0.8m, machine.GetSnapshot().ChainSpeedMps);
-            await Assert.ThrowsAsync<EndOfStreamException>(() => CollectAsync(old));
+            await Assert.ThrowsAsync<EndOfStreamException>(() => Collect(old));
         }
         machine.MarkDisconnected();
 
         int attempts = 0;
         var elapsed = Stopwatch.StartNew();
-        Task<Stream> ConnectAsync(CancellationToken token)
+        Task<Stream> Connect(CancellationToken token)
         {
             token.ThrowIfCancellationRequested();
             if (++attempts <= 2)
@@ -49,7 +49,7 @@ public sealed class ScraperReconnectTests
             return Task.FromResult<Stream>(new MemoryStream([0x00, 0x64]));
         }
 
-        await using var next = await service.ReconnectAsync(ConnectAsync, stop.Token);
+        await using var next = await service.Reconnect(Connect, stop.Token);
         Assert.Equal(3, attempts);
         Assert.True(elapsed.Elapsed >= TimeSpan.FromSeconds(2 * _config.ReconnectIntervalSeconds - 0.1));
         Assert.Contains(_log.Messages, msg => msg.StartsWith("等待恢复"));
@@ -57,12 +57,12 @@ public sealed class ScraperReconnectTests
         Assert.False(machine.GetSnapshot().HasValidSpeed);
         Assert.Equal(0.8m, machine.GetSnapshot().ChainSpeedMps);
 
-        await CollectAsync(next);
+        await Collect(next);
         Assert.True(machine.GetSnapshot().HasValidSpeed);
         Assert.Equal(1m, machine.GetSnapshot().ChainSpeedMps);
         Assert.Equal(2L, machine.GetSnapshot().Version);
 
-        async Task CollectAsync(Stream session)
+        async Task Collect(Stream session)
         {
             var frame = new byte[2];
             await session.ReadExactlyAsync(frame, stop.Token);
@@ -78,7 +78,7 @@ public sealed class ScraperReconnectTests
         using var stop = new CancellationTokenSource();
         var service = new TcpConnectionService(_config, _log);
         int attempts = 0;
-        var recovery = service.ReconnectAsync(_ =>
+        var recovery = service.Reconnect(_ =>
         {
             attempts++;
             throw new SocketException((int)SocketError.ConnectionRefused);

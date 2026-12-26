@@ -11,6 +11,14 @@
 
 优先复用项目已验证的 SqlSugar 命名映射；没有统一映射时，可在实体类上用 `[SugarTable("machine_task")]`，在属性上用 `[SugarColumn(ColumnName = "device_id")]`。核对生成的 SQL 是否命中实际表和列。已有项目沿用现有数据库契约，不为统一命名迁移旧表。
 
+**所有业务表和每一列都必须有中文数据库注释**，包括公共字段和时序表。表注释说明用途，列注释说明含义，涉及物理量、状态码或缺测时注明单位、取值含义或缺测约定。C# 中文 XML 注释照常维护，不能代替数据库注释。SqlSugar 建表时可用 `TableDescription` 和 `ColumnDescription`；迁移脚本可用 `COMMENT ON TABLE` 和 `COMMENT ON COLUMN`。在隔离库核对实际表和列的注释，不能只检查实体特性。
+
+## 枚举按稳定的英文字符串存储
+
+新项目在 C# 中使用枚举，数据库存英文字符串。例如 `MachineTaskStatus.Running` 在 `task_status` 列存为 `Running`，不存整数 `1` 或中文 `运行中`。中文含义写入列注释，例如 `任务状态：Pending 待执行，Running 运行中，Completed 已完成，Failed 失败`。
+
+优先复用项目已有的 SqlSugar 字符串映射。存储值是持久化契约，重命名 C# 成员不能悄悄改变历史值。已有整数列不自动迁移。离线验证时，在隔离库写入 `Running`，直接查列值并通过 ORM 读回枚举；遇到未知值不能默认为待执行。
+
 ## 普通业务表默认用数据库自增主键
 
 新项目的 PostgreSQL 普通业务表默认用 `id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY`，C# 对应 `long Id`。由数据库分配主键，插入时不传 `id`，不要用 `MAX(id) + 1`。设备编号、任务编号等业务标识独立维护，按业务范围约束唯一性，不用自增主键替代跨端关联号。
@@ -19,32 +27,43 @@
 
 ## 普通业务表的公共字段
 
-新项目的普通业务表默认保留三个公共字段：`id`（自增主键）、`create_time`（记录创建时间）、`update_time`（记录修改时间）。`create_by`、`update_by`、`is_deleted`、`remark` 仅在有操作人追溯、逻辑删除或备注需求时添加，不统一铺到每张表。
+新项目的普通业务表默认保留四个公共字段：`id`（自增主键）、`create_time`（记录创建时间）、`update_time`（记录修改时间）、`is_deleted`（预留逻辑删除标志，`boolean NOT NULL DEFAULT false`）。`create_by`、`update_by`、`remark` 按需添加。
 
-**抽象基类 `BaseEntity` 只声明这三个属性及其映射。** 普通实体直接继承，例如 `MachineEntity : BaseEntity`。仅部分表需要的属性放在具体实体中，不扩充基类，也不增加中间继承层。缺少任一公共字段或主键策略不同的表独立定义实体，不为继承而补列。
+**抽象基类 `BaseEntity` 只声明这四个属性及其映射。** 普通实体直接继承，例如 `MachineEntity : BaseEntity`。仅部分表需要的属性放在具体实体中，不扩充基类，也不增加中间继承层。缺少任一公共字段或主键策略不同的表独立定义实体，不为继承而补列。
 
 ```csharp
 /// <summary>普通业务表共用的主键和记录时间。</summary>
 public abstract class BaseEntity
 {
-    [SugarColumn(ColumnName = "id", IsPrimaryKey = true, IsIdentity = true)]
+    [SugarColumn(ColumnName = "id", ColumnDescription = "自增主键", IsPrimaryKey = true, IsIdentity = true)]
     public long Id { get; set; }
 
-    [SugarColumn(ColumnName = "create_time")]
+    [SugarColumn(ColumnName = "create_time", ColumnDescription = "记录创建时间")]
     public DateTime CreateTime { get; set; }
 
-    [SugarColumn(ColumnName = "update_time")]
+    [SugarColumn(ColumnName = "update_time", ColumnDescription = "记录最后修改时间")]
     public DateTime UpdateTime { get; set; }
+
+    [SugarColumn(ColumnName = "is_deleted", ColumnDescription = "逻辑删除标志（预留），默认为否")]
+    public bool IsDeleted { get; set; }
 }
 ```
+
+`IsDeleted` 仅作预留，不默认启用全局查询过滤器，也不改变现有删除行为。验证新表的数据库默认值和新增记录均为 `false`；C# 的 `bool` 默认值不能代替数据库默认约束。
 
 **由 SqlSugar AOP 统一维护记录时间。** 在 Backend 的 SqlSugar 初始化处复用或注册 `DataExecuting` 处理逻辑，仅处理 `BaseEntity` 的时间属性。新增时用同一时刻填写 `CreateTime` 和 `UpdateTime`；更新时只刷新 `UpdateTime`，并从更新列中排除 `CreateTime`，不能只靠回调不赋值来保护原值。Service 不重复赋值，也不采信请求传入的记录时间。记录时间不能代替现场采样时间或报警发生时间。
 
 在隔离库新增设备台账，核对两列时间一致；稍后修改名称并回查，确认 `id` 和 `create_time` 不变，`update_time` 已刷新。按项目实际使用的写入方式分别检查生成的 SQL 和落库结果。不要假定批量写入、表达式更新或原生 SQL 都会触发同一回调；未覆盖的路径由 Repository 在对应写入语句中补齐规则。时序样本按采集契约设计，不套用普通业务表模板。
 
+## 禁止物理外键
+
+团队硬性约定：所有表只用逻辑关联。手写 DDL、SqlSugar Code First 和迁移脚本均不得生成 `FOREIGN KEY`、列级 `REFERENCES` 或数据库级联操作。检查最终生成的 SQL，不只看实体定义。已有库发现外键时报告影响，不擅自删约束。
+
+例如 `machine_task.device_id` 关联 `machine.device_id`，不建物理外键。创建任务时由 Service 通过 Repository 核对设备存在且归属正确；删除设备前检查有效引用。并发创建与删除要在双方事务中采用一致的锁定或并发控制策略，避免先查后写留下孤立任务。验证有效设备可建单、不存在的设备不能建单、仍被引用的设备不能直接删除。
+
 ## 业务模块独立设置 Repository 层
 
-- **简单查询** 例如 `Backend/Device/Service/DeviceService.cs` 调用 `Backend/Device/Repository/DeviceRepository.cs` 的 `GetByIdAsync`。由仓储执行 SqlSugar 查询并返回已读取的结果。避免将查询构造器返回给 Service，也不重复封装一套通用 CRUD 框架。
+- **简单查询** 例如 Service 调用 `await deviceRepository.GetById(id)`。自定义仓储方法不加 `Async` 后缀，内部仍异步调用 SqlSugar 原有 API。仓储返回已读取的结果，不将查询构造器返回给 Service，也不重复封装一套通用 CRUD 框架。
 - **多步写入** 如果同库的位置历史与当前快照必须一起提交，Service 划定事务范围，使用 `Persistence/` 提供的事务支持。仓储在同一连接和事务内追加历史、条件更新快照，各步骤不独立提交。事务成功后才通知下游。旧样本仅追加历史属于正常结果。
 - **验证** 在隔离库中按编号查询已知设备和不存在的设备。再让第二步写入抛出异常，检查第一步追加的历史也已回滚、原快照未变、未推送未提交数据。存储替身只能验证调用顺序，实际回滚需要数据库测试。
 

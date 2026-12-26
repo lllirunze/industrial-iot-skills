@@ -12,11 +12,27 @@
 
 没有接受回执的协议就省略该阶段，不能伪造。超时表示结果待核对，不是「确定未执行」。每次迁移写出前态、事件、守卫、后态、副作用和重复时行为。完成按实际覆盖范围结算，不以计划替代事实。
 
+## JSON 字段命名与枚举编码
+
+新项目的 REST API、SignalR 和 MQTT 消息统一用小驼峰 `camelCase` 命名 JSON 字段，枚举值保留稳定的英文拼写。例如 `{"deviceId":"D01","taskStatus":"Running"}`。中文由展示端转换，不另传中文名称。重命名代码成员时保持对外契约兼容。
+
+PLC 报文例外：新约定的枚举码从 `0` 开始按非负整数显式编号。Edge 的机型协议负责转换，发送数字码而非英文或数字字符串。已有点表的编码、字段宽度和字节序优先，不能因 C# 枚举底层类型是 `int` 就默认发四字节。
+
 ## REST 请求与异步命令
 
-以下路径为示例，优先沿用项目已有接口。前端或 Unity 通过 `POST /api/devices/{deviceId}/commands` 提交业务意图。Backend 确认受理并提交命令记录后，可返回 [HTTP 202 Accepted](https://www.rfc-editor.org/rfc/rfc9110.html#section-15.3.3)、命令号和状态查询地址。只有待发记录已提交时才标记入队。HTTP 请求结束后由消息链路推进状态，数据库事务不跨越 MQTT 或 TCP 等待。
+新接口路径按 `/api/{version}/{功能}/{操作}` 排列。版本写成 `v1`、`v2`，功能用单数名词（`device`、`task`），操作用小驼峰。新增用 `create`，批量操作加 `batch` 前缀，例如 `/api/v1/device/batchCreate`。默认路径到操作名为止，标识通过查询参数或请求体传递，仅在确有必要时才在末尾追加路径参数。已发布路径不因新约定直接改名。
 
-例如 `GET /api/commands/C42` 只返回 Backend 已有证据。若 D1 的本机写入回执已提交，期望动作 17 仅见 16，则返回 `WrittenLocally`，接受仍未确认。若写入仅见于 Edge 本地日志，Backend 不得自行推进阶段。
+新接口按操作语义选 HTTP 方法。详情和普通列表用 GET，单项删除用 DELETE，参数放在查询串。创建和批量创建用 POST，完整更新和批量完整更新用 PUT，复杂查询、批量删除和机械动作请求用 POST，参数放在 JSON 请求体。批量删除不依赖 DELETE 请求体。查询无论用 GET 还是 POST 都不得触发机械动作。HTTP 方法本身不保证机械只动作一次。
+
+普通列表与分页查询共用 `list`，不另设 `page` 路由。不传分页参数时查询普通列表；分页时在 Query 中同时传 `pageindex` 和 `pagesize`。页码从 1 开始，例如 `/api/v1/device/list?pageindex=1&pagesize=20` 查询第一页。`pageindex` 小于 1 时返回 HTTP 400。两个查询参数全小写，不改变 JSON 字段的小驼峰规则。
+
+`list` 无论是否分页，响应的 `data` 都是 `{ "total": 0, "items": [] }` 这样的对象，不直接返回数组。`total` 是授权范围内符合筛选条件的总条数，不是当前页条数。`items` 返回当前页或未分页时的全部匹配记录，无记录时返回空数组。
+
+新项目 REST API 的 JSON 响应统一用 `Result<T>`，包含 `code`、`message`、`data`。保留真实 HTTP 状态码，不能用 HTTP 200 包装所有失败。查询成功返回 200，异步命令已受理返回 202，资源不存在返回 404。无响应体的 204 不附加 JSON。既有接口沿用已发布契约，不把 REST 包装套到 SignalR 或 MQTT。
+
+以下路径为示例，优先沿用项目已有接口。前端或 Unity 通过 `POST /api/v1/device/submitCommand` 提交业务意图，请求体必须明确 `deviceId`。Backend 确认受理并提交命令记录后，可返回 [HTTP 202 Accepted](https://www.rfc-editor.org/rfc/rfc9110.html#section-15.3.3)、命令号和状态查询地址。只有待发记录已提交时才标记入队。HTTP 请求结束后由消息链路推进状态，数据库事务不跨越 MQTT 或 TCP 等待。
+
+例如 `GET /api/v1/command/detail?commandId=C42` 只返回 Backend 已有证据。若 D1 的本机写入回执已提交，期望动作 17 仅见 16，则返回 `WrittenLocally`，接受仍未确认。若写入仅见于 Edge 本地日志，Backend 不得自行推进阶段。
 
 ## Backend 向客户端推送变化
 
