@@ -10,6 +10,6 @@
   "homepage": "https://github.com/lllirunze/industrial-iot-skills#readme",
   "bugs": { "url": "https://github.com/lllirunze/industrial-iot-skills/issues" },
   "bin": { "industrial-iot-skills": "scripts/install.cjs" },
-  "files": ["scripts/install.cjs", "skills", "CHANGELOG.md"],
+  "files": ["scripts/install.cjs", "skills", "README.md", "CHANGELOG.md", "LICENSE"],
   "engines": { "node": ">=18" }
 }
