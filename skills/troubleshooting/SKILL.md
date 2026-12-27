@@ -1,6 +1,6 @@
 ---
 name: troubleshooting
-description: Read-only localization of industrial IoT and digital twin incidents that have already occurred, tracing logs, MQTT, TCP, PLC feedback, and storage records to determine the last confirmed link. Use for equipment that did not act, duplicate execution, state conflicts, or backlog; does not replace preventive review or implementing fixes.
+description: Read-only localization of industrial IoT and digital twin incidents that have already occurred, tracing Docker middleware, logs, MQTT, TCP, PLC feedback, and storage records. Use for equipment that did not act, duplicate execution, state conflicts, or backlog; does not replace preventive review or implementing fixes.
 ---
 
 # Fault Localization and Evidence Handover
@@ -12,6 +12,7 @@ When asked "why did it move twice after reconnecting yesterday", investigate the
 1. Collect the time window and time zone, site / warehouse / device, task number or command number, versions, logs, frames, and on-site observations. Use existing evidence first and leave missing items blank; by default do not ask the user questions—list missing items as the next minimal evidence request for the user to bring back; ask only when the judgment concerns on-site safety, investigation authorization, or stop conditions.
 2. **Positive path first**: Use normal records or the contract for the same version to sketch the expected path; do not trigger new actions just to sample. Reconstruct the facts of this event by correlation ID, identify the last confirmed point and the next unconfirmed point, and mark the gaps in between. Absence of a log does not mean it did not happen.
 3. Read only the topics needed for the question:
+   - Local Docker failures: request redacted `docker compose ps -a` and timestamped service logs for the incident window. Compare project name, volume identity, published host port and client endpoint. Distinguish bind failure, unhealthy service, authentication failure and missing initialization on a reused volume. For external endpoints request equivalent operator evidence. Do not restart, recreate, delete volumes or collect raw environment files to diagnose.
    - Time misalignment, unclear correlation, or contradictory evidence: [Timeline and falsification](references/methodology/timeline.md)
    - Sent but not acted on, duplicates after reconnection: [Communication and feedback](references/communication/trace.md)
    - UI, database, inventory, or occupancy inconsistencies, or unexpected resumption after disconnection: [Data and state](references/data-and-state/reconcile.md). Safety first: distinguish completion of the current action, the original task's terminal state, and the machine coming to a full stop; interrupted tasks do not resume, and after confirming safety, control-room personnel manually create a new task for the remainder.

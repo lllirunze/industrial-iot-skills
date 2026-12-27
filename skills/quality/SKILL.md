@@ -1,6 +1,6 @@
 ---
 name: quality
-description: Review industrial digital twin and IoT architecture and code, and define refactoring baselines, MQTT reconnection regression, and mechanical commissioning acceptance plans. Does not modify the project by default and does not replace on-site fault localization or feature implementation.
+description: Review industrial digital twin and IoT architecture, code and Docker middleware, and define refactoring baselines, MQTT reconnection regression, and mechanical commissioning acceptance plans. Does not modify the project by default and does not replace on-site fault localization or feature implementation.
 ---
 
 # Quality Review and Acceptance
@@ -10,6 +10,7 @@ Use when the question is "could it execute twice, how do we prove the change is 
 1. First read the project constraints, adjacent implementations, changes, and tests, and verify the protocol version, message samples, environment, and authorization. State clearly who should get what result under what conditions. By default do not ask the user questions: when points, units, or feedback semantics are missing, continue the review under conservative assumptions and mark them as to be confirmed; ask only when the judgment concerns safety, such as whether to touch real equipment or production environments, authorization, or stop conditions.
 2. **Positive path first**: first prove that one minimal normal flow is observable and can complete, then list failure paths and forbidden side effects. **Staged hardening**: this phase covers the rejection, isolation, mutual exclusion, and unconfirmed risks directly introduced by the change; extended stress, long-run stability, and other machine types are scheduled by risk. Failure to meet safety conditions must not be waived because of phasing.
 3. Select only the topics relevant to the question; do not pre-read everything:
+   - Local Docker middleware: review pinned images, loopback ports, access, ignored secrets, health checks, named volumes and documented start/stop steps. Require separate Backend and Edge publish evidence without Docker or bundled local files. For an approved disposable stack only, plan a fresh start, extension check and recreation with a retained sample row. A running container alone proves neither persistence nor MQTT delivery. For external services review equivalent isolation evidence instead.
    - To review design, code, or upgrade impact: [Review criteria](references/review/checks.md)
    - To compare legacy behavior or plan rollback: [Incremental refactoring](references/refactoring/baseline.md)
    - To design assertions or simulate reconnection: [Regression and fault injection](references/testing/matrix.md)

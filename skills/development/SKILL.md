@@ -1,6 +1,6 @@
 ---
 name: development
-description: Implement functionality within existing industrial digital twin, IoT, and machine-control contracts, fix located defects, and add tests, for C#/.NET, PLC drivers, MQTT subscriptions, persistence, and logging; does not replace architecture decisions, read-only reviews, or on-site troubleshooting.
+description: Implement industrial digital twin, IoT, and machine-control contracts, local Docker Compose middleware, C#/.NET, PLC drivers, MQTT subscriptions, persistence, logging, fixes and tests; does not replace architecture decisions, read-only reviews, or on-site troubleshooting.
 ---
 
 # Turn confirmed behavior into code
@@ -30,6 +30,7 @@ Repository-level directories in new projects use lowercase (for example, `src/` 
 
 ## Read on Demand; Do Not Load Everything at Once
 
+- For a requested local Docker environment, copy [the runbook](assets/docker/README.md), [Compose file](assets/docker/compose.yaml), [environment template](assets/docker/.env.example) and [extension initializer](assets/docker/postgresql/init/01-timescaledb.sql) together to the target root's `docker/`, preserving subdirectories and hidden files. Merge existing setups rather than overwriting them. Exclude `docker/.env` from Git before setup. Adapt services and document every change in `docker/README.md`. Do not run from installed skills, auto-start containers, or change Backend/Edge build or publish steps.
 - REST endpoints and routing, authentication and API documentation, health checks, object responsibilities and inheritance, utilities and scripts, configuration breakdown: [Engineering Organization](references/engineering/implementation.md)
 - [C# Style](references/languages/csharp/conventions.md) centralizes coding style and Clean Code rules, covering Java-to-C# migration, naming (including the `Base` prefix and omitting the `Async` suffix), comments, async, DI registration, and Worker scope. For automated checks, see the [mergeable .editorconfig example](assets/editorconfig/.editorconfig.example).
 - TCP drivers and PLC protocols for each machine type (`Machines/<MachineType>/Protocol/`): [Device Integration](references/device-integration/drivers.md)

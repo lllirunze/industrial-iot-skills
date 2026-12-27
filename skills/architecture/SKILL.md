@@ -1,6 +1,6 @@
 ---
 name: architecture
-description: Design industrial IoT and digital twin systems, planning C# projects from scratch, dividing cloud and edge responsibilities, modeling asset relationships, control ownership, and MQTT/PLC contracts, comparing options, and defining acceptance evidence. Do not use when only implementing an established interface, reviewing code, or diagnosing an already occurring fault.
+description: Design industrial IoT and digital twin systems, planning C# projects, local Docker middleware, cloud and edge responsibilities, asset relationships, control ownership, MQTT/PLC contracts, and acceptance evidence. Do not use for implementation alone, code review, or incident diagnosis.
 ---
 
 # Derive the architecture from field problems
@@ -24,6 +24,7 @@ When the request is design only, do not change code, create a project, or connec
 
 ## Read-only references relevant to the current decision
 
+- Choosing local Docker services without coupling application releases → [Middleware selection](references/system-design/middleware.md)
 - State ownership, module directories, constant and utility class boundaries, small tools and scripts, inheritance and composition, communication and storage on both sides → [System design](references/system-design/boundaries.md)
 - Assets, quality, time, and 3D playback → [Digital twin synchronization](references/digital-twin/synchronization.md)
 - Multiple machine types, deployment options, separation of infrastructure and business configuration, restart activation, control ownership, and network loss → [Cloud-edge boundaries](references/cloud-edge/ownership.md)

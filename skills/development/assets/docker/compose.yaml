@@ -1,0 +1,43 @@
+name: ${COMPOSE_PROJECT_NAME:?Set a unique project name in .env}
+
+services:
+  mqtt:
+    image: emqx/emqx:5.8.8
+    hostname: mqtt
+    restart: unless-stopped
+    environment:
+      EMQX_NODE__NAME: emqx@mqtt
+      EMQX_DASHBOARD__DEFAULT_PASSWORD: ${EMQX_DASHBOARD_PASSWORD:?Set a local dashboard password}
+    ports:
+      - "127.0.0.1:${MQTT_PORT:-1883}:1883"
+      - "127.0.0.1:${EMQX_DASHBOARD_PORT:-18083}:18083"
+    volumes:
+      - mqtt-data:/opt/emqx/data
+    healthcheck:
+      test: ["CMD", "/opt/emqx/bin/emqx", "ctl", "status"]
+      interval: 15s
+      timeout: 10s
+      retries: 6
+      start_period: 30s
+
+  db:
+    image: timescale/timescaledb:2.20.3-pg17
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: twin
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set a local database password}
+    ports:
+      - "127.0.0.1:${POSTGRES_PORT:-5432}:5432"
+    volumes:
+      - pg-data:/var/lib/postgresql/data
+      - ./postgresql/init/01-timescaledb.sql:/docker-entrypoint-initdb.d/999-timescaledb.sql:ro
+    healthcheck:
+      test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "postgres", "-d", "twin"]
+      interval: 5s
+      timeout: 5s
+      retries: 12
+      start_period: 30s
+
+volumes:
+  mqtt-data:
+  pg-data:

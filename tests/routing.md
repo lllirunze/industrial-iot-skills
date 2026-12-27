@@ -11,6 +11,15 @@ Enter the prompts one at a time in a new session without revealing the expected 
 
 **This observation**: All four entry points in the current DSH directory can be loaded explicitly. In isolated sessions, Positive A was identified from the directory summary, in the order troubleshooting, quality, architecture, development; 4/4 matched expectations. This is not an automatic invocation rate statistic. B, the counterexamples, and the missing-information column are follow-up regression cases and have not been tested individually.
 
+## Docker middleware (manual acceptance pending)
+
+| Expected | Positive | Counterexample |
+|---|---|---|
+| architecture | Which local containers do we need for MQTT and history without coupling application releases? | Generate the agreed Compose files. |
+| development | Add a Docker Desktop Compose stack for EMQX and TimescaleDB with start and stop instructions. | Should we add a distributed cache? |
+| quality | Review whether local Docker secrets can leak into Edge releases. | Yesterday the database failed to start; why? |
+| troubleshooting | After yesterday's Compose recreation the history looks empty. What evidence distinguishes a different volume from lost data? | Write a new database initializer. |
+
 ## Cross-cutting cases
 
 Fictional site A: S1 and D1 are in W1, and D2 is in W2. T37/C42 has been queued, D1 has performed its local write, and we are waiting for action 17 but see only echo 16.

@@ -27,6 +27,10 @@ For a new project, the recommended order is to first get "a simulated observatio
 
 Java developers moving to C# can first read [C# conventions](skills/development/references/languages/csharp/conventions.md), [project organization](skills/development/references/engineering/implementation.md), and [formatting and naming examples](skills/development/assets/editorconfig/.editorconfig.example). The examples do not automatically override the project's build or editor configuration.
 
+## Local middleware (optional)
+
+Ask for “a Docker Desktop environment for simulated MQTT and history, without changing either application release.” Start with the [middleware selection guide](skills/architecture/references/system-design/middleware.md). The [Compose starter and operating instructions](skills/development/assets/docker/README.md) go in the target project's `docker/`, beside `src/`. EMQX and PostgreSQL with TimescaleDB run in two containers; Backend and Edge run separately. Installing skills does not install Docker, start services, or change application publishing.
+
 ## Using the skills in another project
 
 The [npm package](https://www.npmjs.com/package/industrial-iot-skills) gets its version from the stable GitHub Release tag after CI passes. Branch pushes, tags alone, drafts, and pre-releases do not publish to npm. `master` is a development preview.
