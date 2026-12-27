@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.2.0 · 2026-12-27
+
+- Publish to npm only after a stable GitHub Release passes CI. Pushing commits or tags, saving drafts, and publishing pre-releases do not publish to npm.
+- Derive the npm package version from the Release tag (`0.2.0` or `v0.2.0`) and include the Release notes in the packaged changelog without writing back to `master`.
+- Refresh the README with npm, Node.js, CI, release, and license badges. Add regression tests for release validation and installer updates.
+
 ## 0.1.0 · 2026-12-26
 
 - architecture: Select the minimal architecture for on-site needs and provide digital twin and action evidence cards.

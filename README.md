@@ -1,6 +1,12 @@
-# Industrial IoT Skills
+<h1 align="center">Industrial IoT Skills</h1>
 
-[![CI](https://github.com/lllirunze/industrial-iot-skills/actions/workflows/ci.yml/badge.svg?branch=master)](https://github.com/lllirunze/industrial-iot-skills/actions/workflows/ci.yml)
+<p align="center">
+  <a href="https://www.npmjs.com/package/industrial-iot-skills"><img alt="npm version" src="https://img.shields.io/npm/v/industrial-iot-skills?logo=npm"></a>
+  <a href="https://nodejs.org/en/download"><img alt="Required Node.js version" src="https://img.shields.io/node/v/industrial-iot-skills?logo=nodedotjs"></a>
+  <a href="https://github.com/lllirunze/industrial-iot-skills/actions/workflows/ci.yml"><img alt="CI" src="https://img.shields.io/github/actions/workflow/status/lllirunze/industrial-iot-skills/ci.yml?branch=master&amp;label=CI"></a>
+  <a href="https://github.com/lllirunze/industrial-iot-skills/releases/latest"><img alt="GitHub Release" src="https://img.shields.io/github/v/release/lllirunze/industrial-iot-skills?logo=github"></a>
+  <a href="LICENSE"><img alt="MIT license" src="https://img.shields.io/npm/l/industrial-iot-skills"></a>
+</p>
 
 English-language skill packages for developers building a C# industrial digital twin project from scratch or taking one over. The four skills are independent and answer questions using project facts; no site point table is built in. **Get one observable result working first, then harden it according to risk.**
 
@@ -23,25 +29,25 @@ Java developers moving to C# can first read [C# conventions](skills/development/
 
 ## Using the skills in another project
 
-Stable releases are published using npm package versions and GitHub `v*` release tags; `master` is a development preview and is not a stable release entry point. Use the full version number when you need to reproduce the same version; use `@latest` only for intentional updates.
+The [npm package](https://www.npmjs.com/package/industrial-iot-skills) gets its version from the stable GitHub Release tag after CI passes. Branch pushes, tags alone, drafts, and pre-releases do not publish to npm. `master` is a development preview.
 
 ### Install a stable release
 
-Requires Node.js 18+ with npx. Run it from the **target project root**; by default it installs all four complete skill packages into DSH's `.dsh/skills/`. The example below uses `0.1.0`; replace the version number to install another version.
+Requires Node.js 18+ with npx. Run from the **target project root** to install all four skills into DSH's `.dsh/skills/`:
 
 ```sh
-npx --yes industrial-iot-skills@0.1.0
+npx --yes industrial-iot-skills@latest
 ```
 
 When using Codex, use the following command instead; it writes to the project's `.agents/skills/`. This example installs only architecture and development; remove the two names at the end to install all four.
 
 ```sh
-npx --yes industrial-iot-skills@0.1.0 --agents architecture development
+npx --yes industrial-iot-skills@latest --agents architecture development
 ```
 
 Choose one of the two commands according to your host. Appending `--dry-run` at the end only previews target paths; npx still downloads and executes the code for that version. Run it only for trusted versions.
 
-Without npm, you can also use the GitHub release tag for the same version directly, for example `npx --yes "github:lllirunze/industrial-iot-skills#v0.1.0"`. The package version, GitHub release tag, and npm publication are synchronized by maintainers following the [release procedure](CONTRIBUTING.md#maintainer-releases).
+For reproducible installs, replace `@latest` with a published version such as `@0.2.0`. Check `npm view industrial-iot-skills versions` first. Use the npm package for versioned installs: the [release workflow](CONTRIBUTING.md#maintainer-releases) sets the final version in the build, not in the Git checkout.
 
 ### Update an installed stable release
 

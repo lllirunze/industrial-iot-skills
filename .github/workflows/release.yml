@@ -1,8 +1,8 @@
 name: Release
 
 on:
-  push:
-    tags: ['v*.*.*']
+  release:
+    types: [published]
 
 permissions:
   contents: read
@@ -13,13 +13,14 @@ concurrency:
 
 jobs:
   verify:
+    if: github.event.release.prerelease == false && github.event.release.draft == false
     uses: ./.github/workflows/ci.yml
 
   publish:
     needs: verify
     runs-on: ubuntu-latest
     permissions:
-      contents: write
+      contents: read
       id-token: write
     steps:
       - uses: actions/checkout@v6
@@ -31,8 +32,8 @@ jobs:
           node-version: '24'
           registry-url: 'https://registry.npmjs.org'
 
-      - name: Validate tag, version, and changelog
-        run: node scripts/check-release.cjs "$GITHUB_REF_NAME" --notes > release-notes.md
+      - name: Prepare npm version and changelog from the published release
+        run: node scripts/check-release.cjs "$GITHUB_REF_NAME" --prepare
 
       - name: Publish to npm
         env:
@@ -43,12 +44,3 @@ jobs:
             exit 1
           fi
           npm publish --access public --provenance
-
-      - name: Create GitHub Release
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: >-
-          gh release create "$GITHUB_REF_NAME"
-          --title "$GITHUB_REF_NAME"
-          --notes-file release-notes.md
-          --verify-tag

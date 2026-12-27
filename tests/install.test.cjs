@@ -69,7 +69,9 @@ test('updates to the requested version, keeps the record, and refuses to overwri
   const skill = join(cwd, '.agents/skills/development/SKILL.md');
   let result = run(join(__dirname, '../scripts/install.cjs'), '--agents', 'development');
   assert.equal(result.status, 0, output(result));
-  const next = fakePackage(t, '0.2.0', 'new version\n');
+  const nextMajor = Number(old.split('.')[0]) + 1;
+  const nextVersion = `${nextMajor}.0.0`;
+  const next = fakePackage(t, nextVersion, 'new version\n');
 
   result = run(next, '--agents', '--update', '--dry-run');
   assert.equal(result.status, 0, output(result));
@@ -81,17 +83,17 @@ test('updates to the requested version, keeps the record, and refuses to overwri
   assert.equal(result.status, 0, output(result));
   assert.match(result.stdout, /Updated/);
   assert.equal(fs.readFileSync(skill, 'utf8'), 'new version\n');
-  assert.equal(JSON.parse(fs.readFileSync(manifestPath, 'utf8')).version, '0.2.0');
+  assert.equal(JSON.parse(fs.readFileSync(manifestPath, 'utf8')).version, nextVersion);
   assert.deepEqual(fs.readdirSync(join(cwd, '.agents')).sort(), ['.industrial-iot-skills.json', 'skills']);
 
   result = run(next, '--agents', '--update');
   assert.equal(result.status, 0, output(result));
-  assert.match(result.stdout, /Already up to date: 0\.2\.0/);
+  assert.ok(result.stdout.includes(`Already up to date: ${nextVersion}`));
 
   fs.appendFileSync(skill, 'local edit\n');
-  result = run(fakePackage(t, '0.3.0', 'newer version\n'), '--agents', '--update');
+  result = run(fakePackage(t, `${nextMajor}.0.1`, 'newer version\n'), '--agents', '--update');
   assert.equal(result.status, 1, output(result));
   assert.match(result.stderr, /Local files do not match the installation record/);
   assert.equal(fs.readFileSync(skill, 'utf8'), 'new version\nlocal edit\n');
-  assert.equal(JSON.parse(fs.readFileSync(manifestPath, 'utf8')).version, '0.2.0');
+  assert.equal(JSON.parse(fs.readFileSync(manifestPath, 'utf8')).version, nextVersion);
 });
