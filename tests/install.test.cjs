@@ -7,14 +7,30 @@ const { spawnSync } = require('node:child_process');
 
 test('project install, preview, and cross-directory conflicts', t => {
   const cwd = fs.mkdtempSync(join(tmpdir(), 'iot skills-'));
-  t.after(() => fs.rmSync(cwd, { recursive: true, force: true }));
+  t.after(() =>
+    fs.rmSync(cwd, {
+      recursive: true,
+      force: true,
+    })
+  );
   const checkInstall = (expected, ...args) => {
-    const result = spawnSync(process.execPath, [join(__dirname, '../scripts/install.cjs'), ...args], {
-      cwd, encoding: 'utf8',
-    });
+    const result = spawnSync(
+      process.execPath,
+      [
+        join(__dirname, '../scripts/install.cjs'),
+        ...args,
+      ],
+      {
+        cwd,
+        encoding: 'utf8',
+      }
+    );
     assert.ifError(result.error);
-    assert.equal(result.status, expected,
-      `install.cjs ${args.join(' ')} exited with ${result.status}\n${result.stderr}${result.stdout}`);
+    assert.equal(
+      result.status,
+      expected,
+      `install.cjs ${args.join(' ')} exited with ${result.status}\n${result.stderr}${result.stdout}`
+    );
   };
 
   checkInstall(0, '--dry-run');
@@ -36,33 +52,64 @@ test('project install, preview, and cross-directory conflicts', t => {
   checkInstall(1);
   fs.unlinkSync(conflict);
   checkInstall(0);
-  assert.deepEqual(fs.readdirSync(join(cwd, '.dsh/skills')).sort(),
-    ['architecture', 'development', 'quality', 'troubleshooting']);
-  const manifest = JSON.parse(fs.readFileSync(join(cwd, '.dsh/.industrial-iot-skills.json'), 'utf8'));
+  assert.deepEqual(fs.readdirSync(join(cwd, '.dsh/skills')).sort(), [
+    'architecture',
+    'development',
+    'quality',
+    'troubleshooting',
+  ]);
+  const manifest = JSON.parse(
+    fs.readFileSync(join(cwd, '.dsh/.industrial-iot-skills.json'), 'utf8')
+  );
   assert.equal(manifest.version, require('../package.json').version);
-  assert.deepEqual(Object.keys(manifest.skills).sort(),
-    ['architecture', 'development', 'quality', 'troubleshooting']);
+  assert.deepEqual(Object.keys(manifest.skills).sort(), [
+    'architecture',
+    'development',
+    'quality',
+    'troubleshooting',
+  ]);
 });
 
 function fakePackage(t, version, content) {
   const root = fs.mkdtempSync(join(tmpdir(), 'iot skills package-'));
-  t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+  t.after(() =>
+    fs.rmSync(root, {
+      recursive: true,
+      force: true,
+    })
+  );
   fs.mkdirSync(join(root, 'scripts'));
   fs.copyFileSync(join(__dirname, '../scripts/install.cjs'), join(root, 'scripts/install.cjs'));
-  fs.writeFileSync(join(root, 'package.json'), JSON.stringify({
-    name: 'industrial-iot-skills', version,
-  }));
-  fs.mkdirSync(join(root, 'skills/development'), { recursive: true });
+  fs.writeFileSync(
+    join(root, 'package.json'),
+    JSON.stringify({
+      name: 'industrial-iot-skills',
+      version,
+    })
+  );
+  fs.mkdirSync(join(root, 'skills/development'), {
+    recursive: true,
+  });
   fs.writeFileSync(join(root, 'skills/development/SKILL.md'), content);
   return join(root, 'scripts/install.cjs');
 }
 
 test('updates to the requested version, keeps the record, and refuses to overwrite local edits', t => {
   const cwd = fs.mkdtempSync(join(tmpdir(), 'iot skills update-'));
-  t.after(() => fs.rmSync(cwd, { recursive: true, force: true }));
-  const run = (script, ...args) => spawnSync(process.execPath, [script, ...args], {
-    cwd, encoding: 'utf8',
-  });
+  t.after(() =>
+    fs.rmSync(cwd, {
+      recursive: true,
+      force: true,
+    })
+  );
+  const run = (script, ...args) =>
+    spawnSync(process.execPath, [
+      script,
+      ...args,
+    ], {
+      cwd,
+      encoding: 'utf8',
+    });
   const output = result => `exited with ${result.status}\n${result.stderr}${result.stdout}`;
   const old = require('../package.json').version;
   const manifestPath = join(cwd, '.agents/.industrial-iot-skills.json');
@@ -84,7 +131,10 @@ test('updates to the requested version, keeps the record, and refuses to overwri
   assert.match(result.stdout, /Updated/);
   assert.equal(fs.readFileSync(skill, 'utf8'), 'new version\n');
   assert.equal(JSON.parse(fs.readFileSync(manifestPath, 'utf8')).version, nextVersion);
-  assert.deepEqual(fs.readdirSync(join(cwd, '.agents')).sort(), ['.industrial-iot-skills.json', 'skills']);
+  assert.deepEqual(fs.readdirSync(join(cwd, '.agents')).sort(), [
+    '.industrial-iot-skills.json',
+    'skills',
+  ]);
 
   result = run(next, '--agents', '--update');
   assert.equal(result.status, 0, output(result));

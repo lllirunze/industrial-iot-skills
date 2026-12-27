@@ -2,7 +2,8 @@ name: CI
 
 on:
   push:
-    branches: [master]
+    branches:
+      - master
   pull_request:
   workflow_dispatch:
   workflow_call:
@@ -15,7 +16,9 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        sdk: ['8.0', '10.0']
+        sdk:
+          - '8.0'
+          - '10.0'
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
