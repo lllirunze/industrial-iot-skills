@@ -1,6 +1,12 @@
-# Offline handover on explicit request only
+# Optional operations: generate only the requested plan
 
-Prepare a project-specific operator plan, not a default bundle or an instruction to touch a site. Confirm target OS/CPU, Docker and Compose versions, approved transfer channel, storage, access controls, maintenance window and rollback owner. Do not deploy a local anonymous MQTT example to a site. Require approved authentication, ACLs, network bindings and TLS first.
+## Upgrade and rollback
+
+Record the current and proposed exact versions, platform, client and extension compatibility, supported migration path, downtime, owner and rollback triggers. Preserve prior images, configuration, access rules and verified backups. Rehearse against an isolated copy with distinct host directories. Do not mount an old database directory into an incompatible image. Validate schema, representative historical queries, time alignment, authentication, ACLs and simulated telemetry before approval. If checks fail, isolate the failed deployment and restore the prior software, configuration and matching data to separate storage. Never downgrade in place, silently discard intervening writes or replay commands. Reconcile new records before reopening service.
+
+## Offline handover
+
+Prepare a project-specific operator plan, not a default bundle or an instruction to touch a site. Confirm target OS/CPU, Docker and Compose versions, approved transfer channel, storage, access controls, maintenance window and rollback owner. Require verified mounts, authentication, ACLs, network bindings and TLS first.
 
 1. **Inventory.** On an approved connected staging host matching the target platform, use `docker compose config --images` with the selected profiles and temporary staging settings. Record exact versions, digests, platform and image IDs. Pull only approved pinned images. Include the Compose file, mounted configuration, initialization files and blank environment template; exclude `.env`, rendered secrets and live volumes.
 2. **Export.** For example, for a single selected image use `docker image save -o images.tar emqx/emqx:5.8.8`; list all selected image references in the same command for a larger stack. Generate SHA-256 checksums for the archive and configuration files. Deliver the manifest through a trusted channel separately. Transfer credentials through the approved secret store.

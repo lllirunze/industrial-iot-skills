@@ -1,18 +1,36 @@
 name: ${COMPOSE_PROJECT_NAME:?Set a unique project name in .env}
+x-data-root: ${DATA_ROOT:?Set an absolute host data root in .env}
 
 services:
   mqtt:
     image: emqx/emqx:5.8.8
     hostname: mqtt
     restart: unless-stopped
+    logging:
+      driver: json-file
+      options:
+        max-size: "${MQTT_LOG_SIZE:-10m}"
+        max-file: "${MQTT_LOG_FILES:-5}"
     environment:
+      TZ: UTC
       EMQX_NODE__NAME: emqx@mqtt
+      EMQX_AUTHENTICATION: '[{mechanism = password_based, backend = built_in_database, user_id_type = username, enable = true}]'
+      EMQX_AUTHORIZATION__NO_MATCH: deny
+      EMQX_AUTHORIZATION__SOURCES: '[{type = file, enable = true, path = "/opt/emqx/etc/twin-acl.conf"}]'
       EMQX_DASHBOARD__DEFAULT_PASSWORD: ${EMQX_DASHBOARD_PASSWORD:?Set a local dashboard password}
     ports:
-      - "127.0.0.1:${MQTT_PORT:-1883}:1883"
-      - "127.0.0.1:${EMQX_DASHBOARD_PORT:-18083}:18083"
+      - "${MQTT_BIND_IP:?Set MQTT host IP}:${MQTT_PORT:-1883}:1883"
+      - "${EMQX_DASHBOARD_BIND_IP:?Set dashboard host IP}:${EMQX_DASHBOARD_PORT:-18083}:18083"
     volumes:
-      - mqtt-data:/opt/emqx/data
+      - type: bind
+        source: "${MQTT_DATA_DIR:-${DATA_ROOT:?Set DATA_ROOT}/mqtt}"
+        target: /opt/emqx/data
+        bind: {create_host_path: false}
+      - type: bind
+        source: ./mqtt/config/acl.conf
+        target: /opt/emqx/etc/twin-acl.conf
+        read_only: true
+        bind: {create_host_path: false}
     healthcheck:
       test: ["CMD", "/opt/emqx/bin/emqx", "ctl", "status"]
       interval: 15s
@@ -23,23 +41,37 @@ services:
   db:
     image: timescale/timescaledb:2.20.3-pg17
     restart: unless-stopped
+    logging:
+      driver: json-file
+      options:
+        max-size: "${POSTGRES_LOG_SIZE:-10m}"
+        max-file: "${POSTGRES_LOG_FILES:-5}"
     environment:
+      TZ: UTC
+      PGTZ: UTC
       POSTGRES_DB: twin
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set a local database password}
       BACKEND_DB_PASSWORD: ${POSTGRES_BACKEND_PASSWORD:?Set a separate Backend role password}
     ports:
-      - "127.0.0.1:${POSTGRES_PORT:-5432}:5432"
+      - "${POSTGRES_BIND_IP:?Set database host IP}:${POSTGRES_PORT:-5432}:5432"
     volumes:
-      - pg-data:/var/lib/postgresql/data
-      - ./postgresql/init/00-backend.sql:/docker-entrypoint-initdb.d/998-backend.sql:ro
-      - ./postgresql/init/01-timescaledb.sql:/docker-entrypoint-initdb.d/999-timescaledb.sql:ro
+      - type: bind
+        source: "${POSTGRES_DATA_DIR:-${DATA_ROOT:?Set DATA_ROOT}/postgresql}"
+        target: /var/lib/postgresql/data
+        bind: {create_host_path: false}
+      - type: bind
+        source: ./postgresql/init/00-backend.sql
+        target: /docker-entrypoint-initdb.d/998-backend.sql
+        read_only: true
+        bind: {create_host_path: false}
+      - type: bind
+        source: ./postgresql/init/01-timescaledb.sql
+        target: /docker-entrypoint-initdb.d/999-timescaledb.sql
+        read_only: true
+        bind: {create_host_path: false}
     healthcheck:
       test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "postgres", "-d", "twin"]
       interval: 5s
       timeout: 5s
       retries: 12
       start_period: 30s
-
-volumes:
-  mqtt-data:
-  pg-data:

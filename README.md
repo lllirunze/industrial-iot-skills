@@ -31,6 +31,8 @@ Java developers moving to C# can first read [C# conventions](skills/development/
 
 Every new project gets a root `docker/` beside `src/`, even [without local services](skills/development/assets/docker-empty/README.md). Use [one Compose file and service-specific directories](skills/architecture/references/system-design/middleware.md). The [EMQX and TimescaleDB example](skills/development/assets/docker/README.md) is one possible selection, not a default stack. Docker initializes databases, roles and extensions; Backend owns business migrations. Extra dashboards, [offline delivery](skills/development/references/engineering/docker-offline.md) and application containers require explicit requests. Installing skills never starts services or changes Backend, Edge or Unity publishing.
 
+For persistent services, prepare host directories and explicitly set each listener address in a private per-host `.env`. Existing named volumes are not automatically migrated. The example requires separate MQTT users and device-specific permissions; provisioning and manual database recovery are covered in the runbook. Run `node --test tests/docker.test.cjs` for offline template checks; Compose rendering needs Docker Compose v2 but does not start containers.
+
 ## Using the skills in another project
 
 The [npm package](https://www.npmjs.com/package/industrial-iot-skills) gets its version from the stable GitHub Release tag after CI passes. Branch pushes, tags alone, drafts, and pre-releases do not publish to npm. `master` is a development preview.

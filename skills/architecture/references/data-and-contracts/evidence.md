@@ -59,6 +59,10 @@ The following are examples; a read-only first version needs only the first row:
 | `e2b/v1/receipt/D01` | Edge → Backend | Correlate evidence by device and command; advance only confirmed stages |
 | `b2e/v1/notice` | Backend → Edge instances authorized to subscribe | Public non-control notifications that do not trigger device actions |
 
+Disable anonymous access. Assign Backend and each Edge separate accounts, unique client IDs and least-privilege topic rules. Decide QoS, session lifetime, persistence and expiry per message class from acceptable loss, duplication and delay; no blanket preset. Control commands must not be retained, queued for offline delivery or automatically replayed. Reject control enablement if these properties cannot be demonstrated.
+
+Use UTC for storage, messages and logs. Keep the original device timestamp and its time basis alongside the receive time. Use site time only for display. Check host synchronization against a site-approved source and flag unknown offsets rather than guessing event order.
+
 Within its authorization scope, Backend may subscribe to `e2b/v1/telemetry/+` to aggregate observations. D01's Edge subscribes to exactly `b2e/v1/command/D01`, not to `b2e/v1/command/+`. An ordinary subscription can deliver a message to multiple matching subscribers; a shared subscription distributes messages by group and cannot select the executor by device binding. See [MQTT 5.0 §4.8](https://docs.oasis-open.org/mqtt/mqtt/v5.0/os/mqtt-v5.0-os.html).
 
 The direction prefix does not prove identity. The broker restricts publishing and subscribing by authenticated identity, and the receiving side verifies the topic, payload, and site-and-device binding. When multiple sites share the same topic namespace, device IDs must be unique within that namespace; if each site has a D01, first isolate the topic namespaces or agree on globally unique IDs — do not rely solely on a site field in the payload to isolate routing.

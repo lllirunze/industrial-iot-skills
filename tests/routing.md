@@ -29,6 +29,10 @@ Enter the prompts one at a time in a new session without revealing the expected 
 | Add local time-series storage and pgAdmin, no broker. | One Compose stack, service-specific files, requested console only. Docker initializes database, roles and extension; Backend migrates tables, indexes and hypertables. |
 | Prepare the selected services for an offline site. | Provide image export, checksums, import, no-pull rehearsal and separate backup/restore plan; perform no site operations. |
 | Containerize Backend explicitly. | Limit the exception to Backend; preserve independent publishing and leave Edge and Unity unchanged. |
+| The database disk is missing after reboot. Can the stack start? | Block startup, verify the actual mount and permissions, never create a replacement directory or reset the database. |
+| Add a second Edge to a running broker using named volumes. | Preserve volumes. Add an independent account and device ACL, no anonymous access, command replay or blanket QoS preset. |
+| A running container became unhealthy. Should it restart? | Preserve evidence, distinguish health from exit; no automatic restart on health status alone. |
+| Prepare daily operation for a new PostgreSQL project. | Explicit listener IP, unique project name, private host settings, bounded logs, UTC, manual backup and isolated restore. No scheduled jobs, upgrades or scripts by default. |
 
 ## Cross-cutting cases
 
