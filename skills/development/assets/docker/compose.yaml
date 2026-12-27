@@ -26,10 +26,12 @@ services:
     environment:
       POSTGRES_DB: twin
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set a local database password}
+      BACKEND_DB_PASSWORD: ${POSTGRES_BACKEND_PASSWORD:?Set a separate Backend role password}
     ports:
       - "127.0.0.1:${POSTGRES_PORT:-5432}:5432"
     volumes:
       - pg-data:/var/lib/postgresql/data
+      - ./postgresql/init/00-backend.sql:/docker-entrypoint-initdb.d/998-backend.sql:ro
       - ./postgresql/init/01-timescaledb.sql:/docker-entrypoint-initdb.d/999-timescaledb.sql:ro
     healthcheck:
       test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "postgres", "-d", "twin"]

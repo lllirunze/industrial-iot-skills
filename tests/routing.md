@@ -20,6 +20,16 @@ Enter the prompts one at a time in a new session without revealing the expected 
 | quality | Review whether local Docker secrets can leak into Edge releases. | Yesterday the database failed to start; why? |
 | troubleshooting | After yesterday's Compose recreation the history looks empty. What evidence distinguishes a different volume from lost data? | Write a new database initializer. |
 
+### Docker generation checks (manual acceptance pending)
+
+| Request | Expected result |
+|---|---|
+| Scaffold a new simulation-only project, no external dependencies. | Root `docker/` with one empty Compose file, blank example settings and README; no Docker prerequisite. |
+| Use only a local MQTT broker; storage is external. | One broker, no database password, SQL, extra management tools or application containers. README covers only the selected service. |
+| Add local time-series storage and pgAdmin, no broker. | One Compose stack, service-specific files, requested console only. Docker initializes database, roles and extension; Backend migrates tables, indexes and hypertables. |
+| Prepare the selected services for an offline site. | Provide image export, checksums, import, no-pull rehearsal and separate backup/restore plan; perform no site operations. |
+| Containerize Backend explicitly. | Limit the exception to Backend; preserve independent publishing and leave Edge and Unity unchanged. |
+
 ## Cross-cutting cases
 
 Fictional site A: S1 and D1 are in W1, and D2 is in W2. T37/C42 has been queued, D1 has performed its local write, and we are waiting for action 17 but see only echo 16.

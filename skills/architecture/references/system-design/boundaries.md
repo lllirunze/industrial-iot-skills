@@ -71,10 +71,13 @@ src/
 tests/
   Backend.Tests/Positions/
   Edge.Tests/Machines/
-docker/                      Optional local middleware, outside the solution and publish outputs
+docker/                      Always present in new projects; outside solution and publish outputs
+  compose.yaml               One stack; services: {} when none are needed
+  .env.example               Only settings for selected services, no secrets
+  README.md                  Service inventory and operating instructions
 ```
 
-When local dependencies are requested, place [Docker Compose and service configuration](middleware.md) beside `src/`, not inside either application. This is a development convenience, not a site deployment requirement.
+Keep [service-specific files](middleware.md) under `docker/<service>/` as needed. The directory does not require a Docker installation or dictate site deployment.
 
 Both sides' `Communication/Mqtt/` use the same division of responsibilities. Other modules call it through `Interface/IMqttService.cs`, and `Service/MqttService.cs` coordinates connection, publishing, and subscription. MQTT business payloads go in the owning business module's `Message/`. Types used only for in-process calls, such as publish results, go in the communication module's `Model/`. The two sides interoperate through the topic and payload contract.
 

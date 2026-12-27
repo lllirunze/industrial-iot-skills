@@ -24,7 +24,7 @@ When the request is design only, do not change code, create a project, or connec
 
 ## Read-only references relevant to the current decision
 
-- Choosing local Docker services without coupling application releases → [Middleware selection](references/system-design/middleware.md)
+- Include root `docker/` in every new project layout, even with zero services. Plan only required infrastructure; extra management tools, offline delivery and business containers require explicit requests → [Middleware selection](references/system-design/middleware.md)
 - State ownership, module directories, constant and utility class boundaries, small tools and scripts, inheritance and composition, communication and storage on both sides → [System design](references/system-design/boundaries.md)
 - Assets, quality, time, and 3D playback → [Digital twin synchronization](references/digital-twin/synchronization.md)
 - Multiple machine types, deployment options, separation of infrastructure and business configuration, restart activation, control ownership, and network loss → [Cloud-edge boundaries](references/cloud-edge/ownership.md)

@@ -1,12 +1,14 @@
 # Local middleware for a digital twin
 
-For a simulated integration environment, keep `docker/` next to `src/` and `tests/` by team convention. Preserve an existing equivalent layout. Keep the Compose file, example environment, operating README and service-specific configuration here. Keep business migrations in Backend and PLC simulation in Edge or test tools. A single in-process test needs none of these containers.
+By team convention every new project includes `docker/` beside `src/` and `tests/`. Preserve existing projects' layouts. Use one `compose.yaml`, one `.env.example` and a `README.md` covering inventory, startup, checks and shutdown. Put service files in subdirectories such as `mqtt/config/` or `postgresql/init/`, not separate stacks. With only in-process simulation or existing external dependencies, keep `services: {}` and document that nothing needs starting.
+
+Docker provisions local databases, roles, grants and extensions. Backend versioned migrations own business tables, indexes and hypertables, including on non-container databases. Keep PLC simulation in Edge or test tools. Backend, Edge and Unity publish independently; design business containers only on explicit request. Pin selected images. Provide an offline export, verification, import and recovery plan only when requested.
 
 For host-based Backend and Edge, one local MQTT broker carries telemetry and receipts. Only Backend needs database access. One PostgreSQL instance can hold business tables and, with the TimescaleDB extension, observation history. Use plain PostgreSQL if no time-series features are needed. Split instances only for demonstrated isolation, load or retention needs. Current state stays in memory by default.
 
 ## Choose by requirement, not by product count
 
-Examples are alternatives, not a mandatory stack. For each addition record the missing capability, owner, storage/retention, license and operating cost. Prefer an existing isolated service or an opt-in Compose profile for extras.
+Examples are alternatives, not a mandatory stack. For each addition record the missing capability, owner, storage/retention, license and operating cost. Prefer an existing isolated service where available. Document built-in consoles, but do not add pgAdmin, RedisInsight, Grafana or other management tools, even as disabled profiles, without an explicit request.
 
 | Requirement | Candidates | Decision point |
 |---|---|---|

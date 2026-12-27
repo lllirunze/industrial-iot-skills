@@ -1,6 +1,6 @@
-# Local middleware with Docker Desktop
+# Local middleware with Docker Desktop: EMQX and TimescaleDB
 
-Use this directory in a trusted, isolated development checkout with simulated devices only. No Backend, Edge or PLC runs here. Both applications still build and publish separately. If you only need unit tests, skip this setup.
+This example is for projects that need both services. Use this directory in a trusted, isolated development checkout with simulated devices only. Backend, Edge and Unity build and publish separately. No real PLC is involved.
 
 | Service | Default host endpoint | Purpose |
 |---|---|---|
@@ -13,17 +13,18 @@ The dashboard password **does not protect MQTT**. This sample allows anonymous l
 ## First start
 
 1. Copy this directory including `.env.example` to `docker/` beside `src/`. Add `/docker/.env` to the project's `.gitignore`. Start Docker Desktop with Linux containers and Docker Compose v2 supporting `--wait`. The first pull needs registry access or preloaded images for your CPU.
-2. From the project root, `cd docker`. Create `.env` **once** with `cp .env.example .env` (PowerShell: `Copy-Item .env.example .env`). Choose a unique stable `COMPOSE_PROJECT_NAME` per checkout and two distinct random passwords, e.g. 32 letters and digits with mixed case. Change conflicting host ports here. Never commit `.env` or share rendered configuration.
+2. From the project root, `cd docker`. Create `.env` **once** with `cp .env.example .env` (PowerShell: `Copy-Item .env.example .env`). Choose a unique stable `COMPOSE_PROJECT_NAME` per checkout and distinct random passwords for the dashboard, database administrator and Backend runtime role. Change conflicting host ports here. Never commit `.env` or share rendered configuration.
 3. Run the following commands from `docker/`:
 
 ```sh
 docker compose config --quiet
 docker compose up -d --wait
 docker compose ps
+docker compose exec db psql -U postgres -d twin -c "SELECT rolname, rolsuper FROM pg_roles WHERE rolname = 'twin_backend';"
 docker compose exec db psql -U postgres -d twin -c "SELECT extversion FROM pg_extension WHERE extname = 'timescaledb';"
 ```
 
-Expect two healthy services and one extension version. Open the dashboard and follow any password-change prompt. Use the host endpoints above in local application settings, not `mqtt` or `db` (Compose network names). Keep `postgres` for administration; provision a limited Backend role for application access. Edge needs no database credentials. Health checks do not prove message delivery: verify a fictional observation through the simulator, with control disabled.
+Expect two healthy services, `twin_backend` with `rolsuper` false and one extension version. Open the dashboard and follow any password-change prompt. Use the host endpoints above in local application settings, not `mqtt` or `db` (Compose network names). Fresh initialization creates `twin_backend` with `POSTGRES_BACKEND_PASSWORD`. Keep `postgres` for administration. Run Backend migrations separately under an authorized migration identity and grant the runtime role only required object access. Edge needs no database credentials. Health checks do not prove message delivery: verify a fictional observation through the simulator, with control disabled.
 
 ## Daily operation
 
@@ -47,4 +48,4 @@ Stop simulated clients first. Services use `unless-stopped`; explicitly stopped 
 - **Missing history or old password:** check project name and volumes first. Changing the name selects different volumes. Database initialization scripts and initial credentials do not reapply to existing data. Use explicit migrations and account management, not a volume reset.
 - **Unhealthy or missing image:** inspect the service logs, image tag and platform support. Redact credentials before sharing evidence. Do not switch PostgreSQL major versions on an existing volume without a tested migration.
 
-Add optional services only for a demonstrated need. Prefer opt-in profiles, keep service files under their own subdirectory and document their ports, credentials, storage, health checks and lifecycle here. Never add Docker startup to the application release pipeline.
+Keep service configuration in its own subdirectory under this single Compose stack. Add extra management tools only on explicit request. Provision databases, accounts and extensions here; Backend migrations own business tables, indexes and hypertables. Never add Docker startup to the application release pipeline.

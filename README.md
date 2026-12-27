@@ -27,9 +27,9 @@ For a new project, the recommended order is to first get "a simulated observatio
 
 Java developers moving to C# can first read [C# conventions](skills/development/references/languages/csharp/conventions.md), [project organization](skills/development/references/engineering/implementation.md), and [formatting and naming examples](skills/development/assets/editorconfig/.editorconfig.example). The examples do not automatically override the project's build or editor configuration.
 
-## Local middleware (optional)
+## Project layout: always include `docker/`, select services as needed
 
-Ask for “a Docker Desktop environment for simulated MQTT and history, without changing either application release.” Start with the [middleware selection guide](skills/architecture/references/system-design/middleware.md). The [Compose starter and operating instructions](skills/development/assets/docker/README.md) go in the target project's `docker/`, beside `src/`. EMQX and PostgreSQL with TimescaleDB run in two containers; Backend and Edge run separately. Installing skills does not install Docker, start services, or change application publishing.
+Every new project gets a root `docker/` beside `src/`, even [without local services](skills/development/assets/docker-empty/README.md). Use [one Compose file and service-specific directories](skills/architecture/references/system-design/middleware.md). The [EMQX and TimescaleDB example](skills/development/assets/docker/README.md) is one possible selection, not a default stack. Docker initializes databases, roles and extensions; Backend owns business migrations. Extra dashboards, [offline delivery](skills/development/references/engineering/docker-offline.md) and application containers require explicit requests. Installing skills never starts services or changes Backend, Edge or Unity publishing.
 
 ## Using the skills in another project
 
