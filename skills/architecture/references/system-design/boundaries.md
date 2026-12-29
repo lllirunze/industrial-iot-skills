@@ -25,6 +25,14 @@ flowchart LR
 
 **Basis and limitations**: ISO 23247-2:2021 §3, §5.2, and §5.3.1 distinguish domains from implementation entities. The observable manufacturing domain is the represented real-world object, outside the twin framework; within the framework, distinguish the device communication domain, digital twin domain, and user domain. This document maps edge, site services, and consuming clients to those three classes of responsibility. Domains are not processes; the following folders, database, and messaging approach are engineering recommendations, not standard clauses or proof of compliance.
 
+## Project documentation
+
+By team convention, `docs/` explains confirmed, current behavior to project users. Keep it under version control, outside the application runtime. The root README introduces the project and links to `docs/README.md`, the only document index (title, purpose, link).
+
+Group pages by technical topic, not by application. Use lowercase English directories such as `architecture/`, `database/`, `api/`, `mqtt/`, `plc/`, `deployment/` and `testing/` only as needed. Use Chinese filenames for topic pages. Keep existing layouts unless migration is approved.
+
+Describe each result once. For example, link both applications to one MQTT topic definition rather than maintaining two copies. Link to generated references such as OpenAPI. Check that readers can find the relevant page from the index and identify the expected result without reading code.
+
 ## One Backend and multiple Edges
 
 This is the default organization for new projects. One backend centrally maintains the device registry, twin state, and cross-machine scheduling. Each Edge instance connects to only one machine, and all instances use the same release package. By team convention, new projects use lowercase repository-level directories (`src/`, `tests/`, `docs/`, `tool/`). C# project directories and their internal source directories use PascalCase, for example `src/Edge/Machines/ShipLoader/`. Existing projects keep their existing conventions. The three machines below are illustrative only; create directories according to actual needs.

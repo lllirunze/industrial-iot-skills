@@ -5,6 +5,8 @@ description: Implement industrial digital twin, IoT, and machine-control contrac
 
 # Turn confirmed behavior into code
 
+Update [affected project documentation](references/engineering/implementation.md#project-documentation) with behavior changes. Get explicit approval before creating any document, including an index or report. When you encounter obsolete, duplicate or temporary documents, identify them and ask whether to keep, delete or move them outside the project. Leave them untouched until the user confirms the files, action and any destination.
+
 Use this workflow for requests such as “implement a subscriber for the existing topics” or “fix an old receipt advancing a new task.” First meet the user's stated goal and requested deliverable: if they only ask how to write something, provide a short example; if they only ask for a plan or review, do not modify files. If the question is how to define a protocol, whether something is reliable, or why an action was repeated yesterday, start with design, review, or evidence gathering respectively instead of jumping into implementation.
 
 **Prefer reusing common capabilities.** Check existing project implementations and the .NET standard library first, then shared NuGet packages within the organization (second-party packages), and then evaluate mature third-party packages. If an existing capability meets the need, reuse it and write code only for the remaining gaps, explaining why. Avoid redundant wrappers. Ordinary device state on Edge is reported in full at the configured interval, even when values are unchanged. Prefer solving problems with the existing process and storage; before adding middleware, explain the specific need, the limitations of existing approaches, and the additional operational cost.

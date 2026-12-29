@@ -4,6 +4,13 @@ Start from a successful use case and work backward to assign responsibilities. F
 
 A new project defaults to providing one main solution file at the repository root that includes Backend, Edge, and their respective test projects; `tool/` is not included in the main solution. A solution is only a unified development and build entry point: each project can still be built independently, and Backend and Edge are still deployed independently.
 
+## Project documentation
+
+- Update only existing pages affected by changes to features, interfaces, protocols or configuration. Skip internal refactors that leave documented behavior unchanged. If a page is missing, propose it in chat and wait for approval before creating it.
+- For approved additions, use Chinese Markdown filenames under lowercase English topic directories in `docs/`. Create directories only when needed. Maintain one index, `docs/README.md` (title, purpose, link). Update it on additions, moves, renames and removals; ask before creating a missing index.
+- State what the feature does, how to use it and what the user will observe. Prefer “A missing measurement returns null; zero is a valid position” over “The service handles data reliably.” Use tables for parameters and Mermaid for flows only when clearer than prose. No fixed template, emoji, implementation walkthroughs, plans, decision history or work logs.
+- Link to Swagger or OpenAPI instead of copying generated definitions. Check links and compare the stated result against the current contract or test. Flag discrepancies rather than guessing.
+
 ## Find reusable components first, then decide how much code to write
 
 1. Start with the input and output samples this work must satisfy, and inspect existing project implementations, the .NET standard library, `.csproj`, and `Directory.Packages.props`. When a suitable capability already exists, reuse it; do not add another library for the same purpose.

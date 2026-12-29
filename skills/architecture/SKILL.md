@@ -5,6 +5,8 @@ description: Design industrial IoT and digital twin systems, planning C# project
 
 # Derive the architecture from field problems
 
+For project documentation, propose the [topic layout and single index](references/system-design/boundaries.md#project-documentation) in chat. Obtain explicit approval before creating any document, including the index.
+
 When the request is design only, do not change code, create a project, or connect to devices. Start with project constraints, adjacent implementations, the device registry, protocol versions, and deployment diagrams. Identify which items are facts and which are temporary assumptions for an offline demonstration. If the user has already defined the boundaries, focus directly on the open questions.
 
 **Prefer reusing general-purpose capabilities.** Check existing project implementations and the .NET standard library first, then internal shared NuGet packages (second-party packages), and only then evaluate mature third-party packages. Reuse what satisfies the requirement and write code only for the remaining gaps, explaining why. Avoid redundant wrappers. For ordinary devices on Edge, report the full device state at the configured interval even when values are unchanged. Prefer solving the problem with existing processes and storage; before adding middleware, explain the concrete need, the limitations of the existing approach, and the additional operational cost.
