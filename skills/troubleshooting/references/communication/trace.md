@@ -2,9 +2,23 @@
 
 Find the same device, command, and session in existing sanitized records. First confirm the protocol version and the actual meaning of each stage, then start from the two adjacent ends closest to the gap. When the protocol has no such capability, state that it is unobservable; do not infer success or failure.
 
-Choose the path by symptom. Trace a command along REST acceptance record → MQTT → Edge → TCP → receipt → Backend commit. When the current value and history disagree, first confirm whether that attribute is required to be retained and what the sampling rules are. By device, attribute, session, and sequence number, compare PLC frames, Edge observations, MQTT consumption, Backend in-memory snapshots, REST responses, and actually retained history. The absence of a current-state table or retained history does not mean the observation was never received. Use only existing sanitized material.
+## Locate the first contract mismatch
 
-If the REST snapshot is updated but Unity still shows an old value, check Backend in-memory updates, SignalR push targets, authorized subscriptions after reconnection, and client application records by version for the same device and attribute. A completed server send does not prove the client displayed it.
+Use the deployed OpenAPI description, `docs/mqtt.md` and `docs/signalr.md` as expectations, not incident evidence. The examples below are new-project defaults. For legacy contracts compare the actual field names, units, enum mappings and path versions. Obtain only sanitized, targeted excerpts; do not request credentials or complete production payloads.
+
+| Symptom | Compare existing evidence |
+|---|---|
+| API returns 400 or an unexpected shape | Match the real HTTP status to `code` and correlate `traceId` with sanitized validation logs. A brief localized `message` and `data: null` are expected on failure. Check `Accept-Language` and fallback configuration, GET `list` query vs POST `page` JSON (`filter` nested, pagination and sorting flat), or whether a DELETE body was dropped between client, gateway and binder. Never repeat the mutation to check. |
+| JSON parses but values differ | Compare the original JSON key, type and value with the bound object and mapped output at each boundary. Check camelCase, PascalCase enum names, unsupported new enum members, rounded long IDs, and omitted vs explicit `null`, `0`, `false` and `[]`. Compare field documentation for unit changes. Successful binding alone cannot prove semantic compatibility. |
+| MQTT sample rejected | For `e2b/v1/telemetry/D03`, compare authenticated publisher, device binding, `deviceId: D03`, `deviceType: ShipLoader` and flat `data.position: 12.3` with the deployed Contracts builds at both ends. Check function and direction in the topic, not a body discriminator. Do not substitute another device or decoder on mismatch. |
+| Edge online but data stale | Compare the Backend's last valid heartbeat **receive** time to the configured timeout (defaults: 5 s heartbeat, 15 s timeout). `data.isPlcConnected` reports the link only. Distinguish no heartbeat, link down, unavailable measurement (`position: null`) and valid zero. MQTT `timestamp` is creation time in UTC milliseconds, not sample time. Seek independent sample evidence if freshness matters. |
+| REST current but Web or Unity stale | Check the chosen push policy, `/hubs/v1/realtime` connection, `SubscribeDevices` with `deviceIds`, authorization and membership after reconnect. Separate invocation result (`success`, `message`, `data`) from `ShipLoaderStateChanged` (`timestamp`, `data` with one full D03 state including identity and type). Compare send, receive, recovery and application order. Use versions only if supplied; timestamps alone cannot prove order. A completed send does not prove display. |
+
+For example, a valid D03 publish with `position: 12.3` followed by an old display does not establish a Hub failure. If Backend adoption is unknown, the next evidence is the consumer's decode and adoption record for that `messageId`. Use `traceId` for the wider chain, not as a unique message or command ID. Sampling, publishing and pushing can run independently; do not expect equal counts. Check retention policy before inferring non-receipt from missing history.
+
+## Trace control evidence
+
+Follow REST acceptance → MQTT → Edge → TCP → receipt → Backend commit. With QoS 0 there is no PUBACK. A missing receipt leaves the Backend at its last evidenced stage, even when Edge records a later one.
 
 | Existing evidence | Next read-only check | Cannot imply |
 |---|---|---|

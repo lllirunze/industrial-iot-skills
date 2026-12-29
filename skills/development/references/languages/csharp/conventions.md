@@ -8,7 +8,31 @@ First check `global.json` and `dotnet --version` against the project directory, 
 
 - **New projects** prefer [Microsoft's common C# coding conventions](https://learn.microsoft.com/en-us/dotnet/csharp/fundamentals/coding-style/coding-conventions). When Microsoft has no explicit rule or multiple forms are acceptable, choose the form that the team can read and maintain most easily. When deviating from the default convention, document the business reason and scope of application.
 - **Existing projects** first check the effective `.editorconfig`, analyzers, and neighboring code. Follow existing explicit rules, and use Microsoft conventions where they are silent. For example, if a legacy module uses tabs, keep that module's indentation and avoid reformatting the entire file. Check the diff before committing to make sure the change scope is as expected.
-- **Distinguish the source of each rule.** Syntax and available features are constrained by the project's C# version. Adding an `I` prefix to interface names is a .NET naming convention. Using singular machine-type directories and marking units on physical quantities are team conventions. Use Clean Code principles to judge whether names are clear and method responsibilities are focused, and use the original business tests to verify that behavior remains the same before and after refactoring.
+- **Distinguish the source of each rule.** Syntax depends on the project's C# version. The `I` prefix on interfaces is a .NET convention. Singular responsibility directories and recording units in contract documentation rather than property names are team conventions. Verify refactors with the original business tests.
+
+## JSON contracts
+
+These are team defaults for new REST, MQTT and SignalR contracts, not changes to existing public or third-party formats. Use `System.Text.Json`. Apply the same settings independently to Controller JSON, MQTT and SignalR, for example with [WireJson](../../../assets/contracts/WireJson.cs) from `Example.Contracts`:
+
+```csharp
+builder.Services.AddControllers().AddJsonOptions(o => WireJson.Configure(o.JsonSerializerOptions));
+builder.Services.AddSignalR().AddJsonProtocol(o => WireJson.Configure(o.PayloadSerializerOptions));
+var mqttOptions = new JsonSerializerOptions();
+WireJson.Configure(mqttOptions);
+```
+
+| Concern | Rule and example |
+|---|---|
+| Names | C# `PascalCase` → JSON `camelCase`. Use `isOnline`, `hasAlarm`, `canStart`, `shouldRetry`, `allowRemoteControl` by meaning. Avoid double negatives. Plural `deviceIds`, not `deviceIdList`. |
+| Wire types | Separate `Request`, `Response`, `Message` and `Event` classes, even when shapes match. Use `class` with `get; set;` by default; no blanket `required`, `sealed` or `init`. Reserve `record` for immutable snapshots and `readonly record struct` for small immutable values. |
+| Defaults | Initialize non-null strings with `= "";`, use `string?` for optional text. Use `List<T>` with `= [];` (C# 12+, otherwise a compatible initializer). Use `IReadOnlyList<T>` for read-only access, `T[]` for fixed-length collections, `byte[]` for binary. |
+| Presence | Document required versus optional and nullable separately. Keep `null`, `0`, `false`, `""` and `[]` on output. Empty successful collections are `[]`. A nullable property alone cannot distinguish omitted input from explicit null; check presence when the contract requires it. |
+| Enums | Explicit, unique, stable numeric assignments, normally `Unknown = 0` or `None = 0`. Document number, PascalCase English name and meaning together. Never recycle retired values. Send only the name, not a number, localized label or second field. Reject numeric input and do not let unknown values authorize actions. |
+| IDs | Device, task and command codes stay strings; `Guid` travels as a string. Small `int` IDs may be numbers. Send `long` IDs as decimal strings to avoid JavaScript precision loss; map ID properties explicitly, not every numeric field. |
+| Measurements | Use finite JSON numbers, no unit fields, wrappers or suffixes. Document the same unit at every boundary. Use `double` for measurements, `float` where Unity needs it, `decimal` for settlement and money, `int`/`long` for counters. Do not round for display, emit NaN/infinity or compare floating-point positions for exact equality. |
+| Times | UTC ISO 8601 with exactly three fractional digits, e.g. `2026-12-29T12:00:00.123Z`. Use `DateTimeOffset` and an explicit converter; default formatting alone is insufficient. Durations such as `timeout` default to numeric milliseconds, with any exception documented. |
+
+Test critical serializers independently against fixed expected JSON, not just a round trip. Check enum names, nulls and valid defaults, UTC precision, a large ID and compatibility with deployed samples. Inline simple samples and share complex or cross-project fixtures as JSON files, not duplicate copies.
 
 ## Naming and comments
 
@@ -47,7 +71,6 @@ using System.Globalization;
 using System.Text;
 
 using Microsoft.Extensions.Logging;
-using Newtonsoft.Json;
 
 using Edge.Config;
 using Edge.Machines.Scraper.Model;
@@ -62,7 +85,7 @@ When new projects use C# 10 or later, files with a single namespace uniformly us
 ```csharp
 namespace Edge.Machines.Scraper.Model;
 
-public sealed record ScraperState(decimal? ChainSpeedMps);
+public record ScraperSnapshot(double? ChainSpeed);
 ```
 
 Existing projects keep their effective configuration. If the language version is below C# 10 or a single file must declare multiple namespaces, keep block-style syntax. Do not mix the two forms in the same file. When converting, preserve the full namespace name, check `using` scope, and build the affected projects.
@@ -71,13 +94,13 @@ Existing projects keep their effective configuration. If the language version is
 
 By team convention, new projects use lowercase repository-level directories (`src/`, `tests/`, `docs/`, `tool/`). C# project directories and source directories within them use PascalCase, and responsibility directories within a module use singular names. When checking namespaces, verify segment by segment starting from the project's root namespace. For example, with root namespace `Edge`, `src/Edge/Machines/Scraper/Service/ScraperStateService.cs` corresponds to `Edge.Machines.Scraper.Service`; do not include the repository directory `src` in the namespace. Existing projects follow their own directory and namespace conventions.
 
-Teams should make names state facts: `IsOnline` describes the link, `HasFreshFeedback` describes the evidence, and only `CanStart` is the combined judgment. Keep `RawPositionCount`, `MeasuredPositionM`, `TargetPositionM`, and `EstimatedPositionM` separate; durations use `TimeSpan` or explicitly carry `ElapsedMs`. `Enqueue`, `Publish`, `WriteFrame`, `MatchEcho`, and `ConfirmCompletion` each commit to one stage; avoid `SendSuccess`. Keep published JSON fields, database columns, protocol values, and public APIs unchanged; when necessary, map them explicitly and verify with old samples.
+Teams should make names state facts: `IsOnline` describes the link, `HasFreshFeedback` describes the evidence, and only `CanStart` is the combined judgment. Keep `RawPositionCount`, `MeasuredPosition`, `TargetPosition`, and `EstimatedPosition` separate; internal durations can use `TimeSpan`. `Enqueue`, `Publish`, `WriteFrame`, `MatchEcho`, and `ConfirmCompletion` each commit to one stage; avoid `SendSuccess`. Keep published JSON fields, database columns, protocol values, and public APIs unchanged; when necessary, map them explicitly and verify with old samples.
 
 First extract long conditions into named checks so the main flow reads in the order events occur. Write comments for the next maintainer: public methods describe input units, return values, exceptions, and side effects; complex branches explain the source of constraints, why, and the consequences of changing them incorrectly. For example, change `// returns null` to `// When the device is disconnected, the position is unknown; filling in 0 would be treated as having returned to the origin.` When changing rules, update comments and boundary tests together; do not translate syntax line by line.
 
 ## XML documentation and inline comments
 
-**Comments are primarily in English, retaining technical terms.** XML documentation, inline comments, and business explanations express intent in English. Terms such as MQTT, PLC, TCP, and DTO keep their common spellings. When referring to parameter names, type names, and configuration keys, use the original code text, such as `cancellationToken` and `Queue.Capacity`. During review, verify that terms and identifiers can be found directly in the code or protocol.
+**Keep the project's documentation language; default to English for new projects.** Preserve technical terms and identifiers such as MQTT, `cancellationToken` and `Queue.Capacity`. Use XML comments for every Controller method and every REST, MQTT and SignalR contract type and field, including properties. State business meaning, units, null semantics and special values where applicable.
 
 ```csharp
 // When MQTT is disconnected, skip only this reporting cycle; PLC collection continues in its own task.
@@ -87,7 +110,7 @@ if (!mqttClient.IsConnected)
 }
 ```
 
-Team convention: all classes and public methods have XML documentation comments, including test classes and public test methods. Use `<summary>` to state the purpose or the result observable by callers. An implementation that exactly matches its interface contract may use `<inheritdoc/>`. Document properties, fields, and non-public methods as needed. Public interface methods and public constructors follow the conventions below as well.
+Team convention: all classes and public methods have XML documentation comments, including test classes and public test methods. Use `<summary>` to state the purpose or the result observable by callers. An implementation that exactly matches its interface contract may use `<inheritdoc/>`. Document non-contract properties, fields and non-public methods as needed. Public interface methods and public constructors follow the conventions below as well.
 
 - Write one `<param>` per parameter and one `<typeparam>` per generic parameter, with names exactly matching the signature. State units, nullability semantics, and scope of applicability.
 - If there is a return value, write `<returns>`. For a `Task` return, state when it completes; for `Task<T>`, also explain what the result means. Omit this for constructors and `void` methods.
@@ -153,11 +176,11 @@ public sealed class SpeedDisplay
         _deviceName = deviceName;
     }
 
-    public decimal? SpeedMps { get; set; }
+    public double? Speed { get; set; }
 
     public string GetText() => $"{_deviceName} {FormatSpeed()}";
 
-    private string FormatSpeed() => SpeedMps is decimal speed
+    private string FormatSpeed() => Speed is double speed
         ? $"{speed.ToString(SpeedFormat, s_culture)} m/s"
         : "unknown";
 }
@@ -241,12 +264,13 @@ For example, first `await stream.ReadAsync(buffer, cancellationToken)` to receiv
 
 ## Properties default to public get and set
 
-By team convention, use `public ... { get; set; }` by default. Ordinary business classes and data objects can be assigned directly; there is no need to add another layer such as `UpdateSpeed` just for assignment. For example, Java's `reading.setSpeedMps(value)` and `reading.getSpeedMps()` are written in C# as `reading.SpeedMps = value` and `reading.SpeedMps`, respectively.
+By team convention, use `public ... { get; set; }` by default. Ordinary business classes and data objects can be assigned directly; there is no need to add another layer such as `UpdateSpeed` just for assignment. For example, Java's `reading.setSpeed(value)` and `reading.getSpeed()` are written in C# as `reading.Speed = value` and `reading.Speed`, respectively.
 
 ```csharp
-public sealed class ScraperReading
+public class ScraperReading
 {
-    public decimal? SpeedMps { get; set; }
+    /// <summary>Chain speed in meters per second, or null when unavailable.</summary>
+    public double? Speed { get; set; }
 }
 ```
 
@@ -255,10 +279,10 @@ public sealed class ScraperReading
 Narrow write access only for explicit constraints. Computed properties expose only `get`; values that must be maintained inside the class may use `private set`; values that may only be assigned at initialization may use `init`. Existing read-only snapshots keep their contract. For example, use the following record type to hold the values of one sample.
 
 ```csharp
-public sealed record ScraperSnapshot(decimal? SpeedMps);
+public record ScraperSnapshot(double? Speed);
 ```
 
-In this positional record, `SpeedMps` uses `init`. If it contains a mutable collection, copy it or use an immutable collection. Do not return a writable internal object directly as a snapshot. To verify, create a snapshot from a reading and then modify the reading; the published snapshot's chain speed must keep its original value.
+In this positional record, `Speed` uses `init`. If it contains a mutable collection, copy it or use an immutable collection. Do not return a writable internal object directly as a snapshot. To verify, create a snapshot from a reading and then modify the reading; the published snapshot's chain speed must keep its original value.
 
 ## Types of local variables
 
@@ -345,7 +369,7 @@ public void Apply(ScraperReading reading)
 {
     ArgumentNullException.ThrowIfNull(reading);
 
-    SpeedMps = reading.SpeedMps;
+    Speed = reading.Speed;
     UpdateDisplay();
 }
 ```

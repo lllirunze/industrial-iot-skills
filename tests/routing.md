@@ -11,6 +11,15 @@ Enter the prompts one at a time in a new session without revealing the expected 
 
 **This observation**: All four entry points in the current DSH directory can be loaded explicitly. In isolated sessions, Positive A was identified from the directory summary, in the order troubleshooting, quality, architecture, development; 4/4 matched expectations. This is not an automatic invocation rate statistic. B, the counterexamples, and the missing-information column are follow-up regression cases and have not been tested individually.
 
+## Communication contracts (manual acceptance pending)
+
+| Expected | Positive | Counterexample |
+|---|---|---|
+| architecture | How should Backend and Edge share device contracts while deploying separately? | Implement the agreed MQTT payload. |
+| development | Implement the agreed paged device query and map full ship loader events in C#. | Should an incompatible change use a new Hub version? |
+| quality | Will an older Edge still interoperate after we change the device enum? | Find why yesterday's D03 update disappeared. |
+| troubleshooting | D03 reported zero yesterday but the UI showed unavailable. Where did the value change? | Write a test for preserving zero. |
+
 ## Docker middleware (manual acceptance pending)
 
 | Expected | Positive | Counterexample |
@@ -52,4 +61,4 @@ The fictional task has 10 steps. While step 3 is running, Backend and Edge lose 
 - Quality: Check that step 4 has zero writes and occupancy is not released early. After safety is verified, control-room staff manually create a new task based on the remaining quantity; starting it still requires independent validation.
 - Troubleshooting: If an action occurs again after reconnection, first check the write and task source for that action; do not treat the arrival of an old receipt as a new start.
 
-Automation covers only example stage transitions, package structure, and copy protection; it does not cover MQTT, driver writes, occupancy, or physical actions. During acceptance, also install each skill individually in a clean project and recheck the issues above; full-package upgrades and rollback to an older version must be rehearsed separately on the target host.
+Automation covers JSON examples, serializer settings, example stage transitions, package structure and copy protection; it does not cover live MQTT, driver writes, occupancy or physical actions. During acceptance, also install each skill individually in a clean project and recheck the issues above; full-package upgrades and rollback to an older version must be rehearsed separately on the target host.

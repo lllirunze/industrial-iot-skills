@@ -25,7 +25,7 @@ The published GitHub Release tag is the version source for npm. Use `x.y.z` (for
    ```powershell
    dotnet test ./tests/Skills.Tests
    pwsh -NoProfile -File ./tests/Copy-Skills.Tests.ps1
-   node --test tests/install.test.cjs tests/release.test.cjs
+   node --test tests/contracts.test.cjs tests/install.test.cjs tests/release.test.cjs
    ```
 
 3. Commit and push `master`, and confirm that CI passes. The release tag must point to the verified commit; then create and push an annotated release tag:

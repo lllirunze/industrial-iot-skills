@@ -2,14 +2,14 @@
 
 Start from a successful use case and work backward to assign responsibilities. For example, “settle only once after the current trip completes”: the adapter reads the receipt, the rule determines whether it belongs to the current trip, the use case coordinates the transaction, and the storage layer guarantees a single commit. A small feature can be handled by a single named method; when state must remain consistent across calls, encapsulate it in an object.
 
-A new project defaults to providing one main solution file at the repository root that includes Backend, Edge, and their respective test projects; `tool/` is not included in the main solution. A solution is only a unified development and build entry point: each project can still be built independently, and Backend and Edge are still deployed independently.
+A new project defaults to one main solution at the repository root with Backend, Edge, Contracts and their tests; `tool/` is separate. Build and publish Backend and Edge independently. Both use a `ProjectReference` to `src/Contracts/Contracts.csproj`, never to one another. Each deployment carries its own compiled contracts; test old/new interoperability instead of assuming that updating one host updates its peer.
 
 ## Project documentation
 
 - Update only existing pages affected by changes to features, interfaces, protocols or configuration. Skip internal refactors that leave documented behavior unchanged. If a page is missing, propose it in chat and wait for approval before creating it.
 - For approved additions, use Chinese Markdown filenames under lowercase English topic directories in `docs/`. Create directories only when needed. Maintain one index, `docs/README.md` (title, purpose, link). Update it on additions, moves, renames and removals; ask before creating a missing index.
 - State what the feature does, how to use it and what the user will observe. Prefer “A missing measurement returns null; zero is a valid position” over “The service handles data reliably.” Use tables for parameters and Mermaid for flows only when clearer than prose. No fixed template, emoji, implementation walkthroughs, plans, decision history or work logs.
-- Link to Swagger or OpenAPI instead of copying generated definitions. Check links and compare the stated result against the current contract or test. Flag discrepancies rather than guessing.
+- Communication contracts are a naming exception: maintain one concise `docs/mqtt.md` and one `docs/signalr.md`, following the existing language or English for new projects. Explain the common envelope once, then give topic or event, purpose, direction, trigger, field names, types, nullability, meaning, units and a complete JSON sample. Link to [generated REST documentation](api.md#document-and-verify) rather than duplicating it. Verify against the actual wire output; the approval rule still applies to new files.
 
 ## Find reusable components first, then decide how much code to write
 
@@ -84,55 +84,22 @@ There is no single default for whether to enable HTTPS; decide according to the 
 
 **Authentication depends on the enabled capabilities.** An isolated intranet project that only collects, queries, and displays data may initially skip login authentication. Once control, configuration changes, data writes, or sensitive data queries are exposed, the caller's identity must be confirmable and permissions must be checked. When a new project needs authentication, use the JWT Bearer support built into ASP.NET Core, with REST and SignalR sharing the same identity system; never allow control-type write operations when identity is unknown. Authentication cannot replace mechanical safety checks: passing a permission check only means the intent may be submitted, not that the action is authorized to execute.
 
-**Generate and enable API documentation by default in all environments.** New projects enable OpenAPI documentation and Swagger UI by default and make them accessible in all environments; do not maintain two sets of enable/disable configuration for development and production. When the site has explicit security or compliance requirements, disable it, restrict access, or redact data as required. Documentation only describes and invokes APIs; it does not bypass authentication, authorization, or control checks. Control endpoints must still pass all existing business checks.
+Follow the [REST contract](api.md) for typed requests, versioned routes, DELETE bodies, paging, localization, six-field `Result<T>` responses and development-only OpenAPI with Scalar. Do not change existing wire formats in place.
 
-**Provide a simple liveness health check endpoint by default.** New projects provide a read-only `GET /api/v1/system/health` that returns only whether the Backend process is alive, for example `{"status":"Healthy"}`. This endpoint does not query the database, MQTT, PLC, or field devices and does not execute control actions; add database or dependency readiness checks only when the project explicitly requires them.
+**Provide a simple liveness health check endpoint by default.** New projects provide a read-only `GET /api/v1/system/health` with `{"status":"Healthy"}` in `data`. It tests only process liveness; do not contact devices, databases or MQTT. Add readiness checks only when requested.
 
-For example, when creating a device, the Controller hands the request to `DeviceService`. The Service calls `DeviceCreateValidator` to validate parameters, checks business permissions, and coordinates the Model and Repository; the Model evaluates its own state, and the Repository performs database operations. REST and MQTT entry points reuse business use cases; do not check device permissions only in the Controller. For offline verification, use a Service test double to check request binding and response mapping, then separately verify that the Service does not write to the database when validation fails.
-
-New endpoints follow `/api`, a version (`v1`, `v2`), a singular feature name (`device`, `task`), and a lowerCamelCase operation name. Example operations: `create`, `delete`, `update`, `detail`, `list`; for batch operations, use `batchCreate`, `batchDelete`, `batchUpdate`. Do not add path parameters by default; append them after the operation name only when truly necessary. Preserve existing client contracts.
-
-### HTTP methods and parameter binding
-
-| Operation | Example request | Parameter source |
-|---|---|---|
-| Detail, regular list | `GET /api/v1/device/detail?deviceId=D03`, `GET /api/v1/device/list` | Query; the list does not require a device ID |
-| Complex conditional query | `POST /api/v1/device/search` | JSON body with combined filter conditions; read-only |
-| Create, batch create | `POST /api/v1/device/create`, `POST /api/v1/device/batchCreate` | JSON body with single or batch creation parameters |
-| Full update, batch full update | `PUT /api/v1/device/update`, `PUT /api/v1/device/batchUpdate` | JSON body; each item includes the target ID and all writable fields |
-| Single delete | `DELETE /api/v1/device/delete?deviceId=D03` | Query; does not rely on a DELETE request body |
-| Batch delete | `POST /api/v1/device/batchDelete` | JSON body, for example `{"deviceIds":["D03","D04"]}` |
-| Mechanical control | `POST /api/v1/device/submitCommand` | JSON body with the target, action, and any correlation identifiers required by the contract |
-
-PUT is not used to append data or trigger actions. Offline, verify that resubmitting the same full update does not add records or trigger control. Verify Query and Body binding for single and batch deletion respectively; the deletion policy and reference checks are still determined by the business contract. If a single-device command is missing `deviceId`, reject it; the command must not be published.
-
-### Lists and pagination share list
-
-- `GET /api/v1/device/list`: when no pagination parameters are passed, query as a regular list.
-- `GET /api/v1/device/list?pageindex=1&pagesize=20`: query the same endpoint by page; do not create a separate `page` route. Query names are all lowercase, and the C# properties are `PageIndex` and `PageSize`. At the request boundary, use nullable parameters to distinguish omitted values from explicitly supplied values; do not infer whether pagination is requested from default integer values.
-
-`pageindex` starts at 1. If the page number is less than 1 or only one of the two parameters is provided, return HTTP 400 without executing the query and do not fall back to a regular list.
-
-Pagination and non-pagination share the same response type. `data.total` counts the total number of records after authorization and filtering and before pagination; `data.items` is always an array. Without pagination, use the number of returned list items directly as the total; do not query the database again.
-
-Offline, verify with 21 devices stably sorted by ID: both the unpaginated result and the first two pages with `pagesize=20` return `total: 21`, with `items` containing 21, 20, and 1 records respectively. Page 0 is rejected. When a filter matches nothing, both modes return `{"total":0,"items":[]}` as `data`.
+When creating a device, the Controller hands the request to `DeviceService`. The Service checks permissions and coordinates the Model and Repository. REST and MQTT entry points reuse business use cases; do not check device permissions only in the Controller.
 
 ### Observation and command examples
 
 | Example request | Backend behavior |
 |---|---|
-| `GET /api/v1/device/getState?deviceId=D03` | Reads the current snapshot within the authorized scope and returns properties, units, quality, and sampling time. Explicitly reports missing measurement when there is no data |
+| `GET /api/v1/device/getState?deviceId=D03` | Reads the authorized ShipLoader snapshot. For a current position of 12.3 meters, return `position: 12.3`; if unavailable, `position: null`. Document the unit, do not send it |
 | `GET /api/v1/device/getHistory?deviceId=D03&property=BoomExtension&from=...&to=...` | Validates device permissions and the time range, calls [time-series queries](../persistence/transactions.md), and does not change the current state |
-| `POST /api/v1/device/submitCommand` | Hands off to the command use case to validate authorization, binding, occupancy, and business conditions. After the acceptance record is committed, it may return 202, a command number, and a query URL; [message processing](../messaging/receipts.md) advances it afterward |
+| `POST /api/v1/device/submitCommand` | Check authorization, binding, occupancy and business conditions. After acceptance commits, return 202, command ID and current stage; [message processing](../messaging/receipts.md) advances it afterward |
 | `GET /api/v1/command/detail?commandId=C42` | Checks access permissions and returns the last stage confirmed by the backend. Progress changes are pushed via SignalR |
 
 If the system only performs queries, do not create a command endpoint. In offline tests, use a fake publisher to assert that neither GET nor POST queries publish a command, and that failed command submission does not return accepted.
-
-## Wrap REST responses uniformly in one place
-
-New projects reuse the existing framework or an organization-maintained package at the HTTP boundary to uniformly map successful and failed JSON responses into `Result<T>`. For example, a successful query returns HTTP 200 and `{"code":200,"message":"Query succeeded","data":{"deviceId":"D01"}}`; a nonexistent device returns HTTP 404 and `{"code":404,"message":"Device not found","data":null}`. The example uses the numeric HTTP status as `code`; preserve existing business codes according to the contract. When a Service already returns a business result, map it directly; do not nest `Result<Result<T>>`.
-
-Preserve HTTP 400, 401, 403, 409, and 500 for parameter errors, unauthenticated requests, forbidden requests, resource conflicts, and internal server errors respectively. Do not turn errors into 200 and do not expose exception stack traces to clients. Do not write a response body for 204. Offline tests check both the actual status code and the response body; a 202 returned for command acceptance does not mean the mechanical action is complete.
 
 ## Choose how a Service returns results according to what the caller needs to distinguish
 
@@ -176,7 +143,7 @@ Start the Backend offline with a device registry test double containing 20 devic
 
 During operation, `DeviceService.Create` only saves the new registry entry through the Repository and does not modify `MachineManager`. Show the message “The device registry has been saved; it takes effect after Backend restarts.” Reuse the startup loading flow; do not add a refresh endpoint or background polling. Offline, add a 21st device and verify that the registry entry is queryable while there are still 20 running instances; after simulating a restart, there are 21 instances, and the new device waits for a valid report.
 
-The dictionary guarantees only collection-operation safety, not simultaneous updates to multiple fields within an object. After adopting an observation, the manager replaces the entire immutable snapshot by device and version, without writing to the database first. REST and SignalR read the same source through the device module's public query interface. Offline, update only D1 and verify that both ends read the same version, the old snapshot remains unchanged, and D2 is unaffected.
+The dictionary guarantees only collection-operation safety, not simultaneous updates to multiple fields within an object. Replace the entire immutable snapshot per device after adoption without waiting for a database write. REST and SignalR read the same source through the device module's public query interface. Offline, update only D1 and verify both see the same values, the old snapshot remains unchanged and D2 is unaffected. Introduce ordering controls such as snapshot versions when concurrent or late updates require them.
 
 ### Command stage example
 
@@ -211,59 +178,47 @@ One independent business class per file. Name test files by business flow. Leave
 
 ### How the same position data is organized into directories
 
-Team convention distinguishes types by purpose. Take `Backend/Positions/` receiving D1's 12.3-meter position as an example.
+Team convention distinguishes types by purpose. Take `Backend/Positions/` receiving ShipLoader D03's 12.3-meter position as an example. The MQTT wire definition is shared between its publisher and subscriber, not across protocols. In `src/Contracts/`, keep shared enums in `Enum/`, `MqttMessage<T>` in `Mqtt/`, common payloads in `Mqtt/Common/` and machine-specific ones in `Mqtt/<MachineType>/`. No internal states, business rules, services or host dependencies. Local-only MQTT types remain in the owning module's `Message/`.
 
 | File | Responsibility and example fields |
 |---|---|
-| `Message/PositionTelemetryMessage.cs` | MQTT payload contains device, position, unit, quality, sampling time, and sequence number |
+| `Contracts/Mqtt/ShipLoader/ShipLoaderTelemetryMessage.cs` (under `src/`) | Flat MQTT `data`, including nullable `position`; identity and creation time belong in the envelope |
 | `Model/DevicePosition.cs` | Decides whether to accept an observation and maintains the last trusted position and time |
 | `Entity/PositionEntity.cs` | Maps the position record in the database, including primary key and write time |
 | `Dto/QueryPositionRequest.cs` | Defines REST query input, such as device ID |
-| `Dto/PositionResponse.cs` | Defines the REST response, such as last trusted position, sampling time, and current quality |
+| `Dto/PositionResponse.cs` | REST response, including nullable current position |
+| `Event/ShipLoaderStateChangedEvent.cs` | Independent SignalR event with the complete device state |
 
 New REST DTOs go in the owning module's `Dto/`. Name requests “operation + object + `Request`”, such as `CreateDeviceRequest`, `UpdateDeviceRequest`, and `QueryDeviceRequest`; end responses with `Response`, such as `DeviceResponse`. When reviewing Controller signatures, the type name should distinguish request from response; do not use `DeviceDto` for both. Do not rename existing public types solely to unify naming.
 
-### Validate requests in the owning module's Validator directory
+### Layer validation only where needed
 
-Split validators by operation, for example `Device/Validator/DeviceCreateValidator.cs` and `Device/Validator/DeviceUpdateValidator.cs`. After the entry point binds the request, the Service calls the corresponding validator first to centrally check required fields, lengths, and relationships between fields. On validation failure, return the field and reason to avoid duplicating checks across multiple entry points.
+Start with framework binding and deserialization. Do not generate validators, attributes or a validation framework per request. When required, use DataAnnotations for simple constraints, a Service-invoked module `Validator/` for cross-field rules and Services or Models for business conditions. Never defer required authorization, target identity, integrity or machine safety checks.
 
-The Service coordinates the query to check for duplicate device IDs, and a database unique constraint prevents concurrent duplicate writes. Business objects still maintain device state rules, and the machine-type protocol still owns PLC frame validation. Offline, submit an empty device ID and assert that a field error is returned and storage is not accessed. Then submit a valid device ID and verify that the request proceeds to duplicate checking.
+For a required device ID, an empty ID yields a generic localized 400 with null data and a trace-linked sanitized diagnostic; verify no storage access. A valid ID proceeds to duplicate checks. A database unique constraint prevents concurrent duplicate writes.
 
 ### Reuse mapping components in the owning module's Mapper directory
 
-When conversion between objects used for different purposes is needed, create files for the actual directions. Take `Backend/Positions/Mapper/` as an example.
+Use one Mapper per business module for all directions, not one per endpoint. In new projects use [Riok.Mapperly](https://mapperly.riok.app/docs/getting-started/installation/) for ordinary object and collection conversions. For database reads use LINQ `Select` to project authorized fields before materialization. Map special semantics manually. Never round-trip through JSON to copy properties. Preserve an existing project's compatible approach rather than adding a second component.
 
-| File | Call site | Conversion example |
-|---|---|---|
-| `PositionMessageMapper.cs` | MQTT entry point | `ToObservation(message)` converts a telemetry message into a business observation |
-| `PositionEntityMapper.cs` | PositionRepository | `ToEntity(snapshot)` maps a snapshot to a database entity |
-| `PositionDtoMapper.cs` | REST entry point | `ToResponse(snapshot)` maps a read-only snapshot to an external response |
-
-For ordinary fields, prefer the project's existing mapping capability or organization-maintained packages; do not use the number of fields to decide whether to hand-write the mapping. When a package can perform the conversion directly, call its existing method rather than copying field by field, and do not create a pass-through Mapper just to satisfy the directory convention. Add code only for business differences the component cannot express.
-
-When a new project has no suitable approach, first evaluate the third-party NuGet package [Riok.Mapperly](https://mapperly.riok.app/docs/getting-started/installation/). In projects that use it, declare mapping methods and let the source generator create the implementation at build time. There is no need to write a generic property copier yourself.
-
-For example, `Mapper/PositionDtoMapper.cs` uses the project's existing `PositionSnapshot` and `PositionResponse`. Assume both contain a device ID, nullable meters, quality, and sampling time with the same names and meanings.
+For example, `Positions/Mapper/PositionMapper.cs` maps a snapshot to a distinct REST read model. For writes, allowlist fields explicitly so a request cannot change identifiers or audit fields.
 
 ```csharp
 using Riok.Mapperly.Abstractions;
 
 [Mapper]
-public partial class PositionDtoMapper
+public static partial class PositionMapper
 {
-    public partial PositionResponse ToResponse(PositionSnapshot snapshot);
+    public static partial PositionResponse ToResponse(PositionSnapshot snapshot);
+    public static partial List<PositionResponse> ToResponses(List<PositionSnapshot> snapshots);
 }
 ```
 
-The REST entry point calls `mapper.ToResponse(snapshot)`. Review the generated code and diagnostics for unmapped members. Use automatic mapping only for fields with the same meaning and compatible types. Prefer component configuration for renamed fields and leave special semantics to the owning business rule. In write scenarios, accept only explicitly allowed fields to prevent requests from overwriting internal identifiers and audit fields.
+Call `PositionMapper.ToResponse(snapshot)`. Review generated code and unmapped-member diagnostics. Only map fields automatically when types and meanings match. Keep REST DTOs, MQTT messages and SignalR events independent, even for identical fields or nested objects. Never expose an entity or live model directly.
 
 The Service coordinates the flow; the Mapper does not access the database or publish messages. `DevicePosition.Observe` decides whether an old observation can update the state. Values that Edge has already converted to meters using the point-table multiplier are passed through directly to avoid scaling again.
 
-Offline, submit 12.3 meters, 0 meters, and a missing measurement separately, and check that `ToObservation` preserves units, quality, sampling time, and the original numeric-value semantics; a missing measurement must not become zero.
-
-Avoid serializing database entities directly into REST responses or MQTT messages. Within the same purpose, types may be reused when field meaning, visibility scope, and version requirements align. Do not create copies for entry points that do not yet exist.
-
-Offline, submit a valid position followed by a missing-measurement message; check that the response retains the last trusted value and indicates current missing measurement. Add an internal audit field to the entity and verify that neither the REST nor the MQTT JSON samples include the new field.
+Offline, submit 12.3, 0, then a missing measurement. Check current position becomes `null`, not zero or a stale value. Keep the last trusted value separately. Never infer sample freshness from message creation time alone. Add an internal audit field and verify that no wire sample changes.
 
 ### Split Services by business responsibility
 
@@ -312,7 +267,7 @@ Take Backend's positions module as an example; the following files are created a
 ```text
 Positions/
   Interface/IPositionQuery.cs        Query read-only snapshots
-  Model/PositionSnapshot.cs         Device identifier, position and unit, sampling time, quality
+  Model/PositionSnapshot.cs         Device identifier, position, known sampling time and internal quality
   Interface/IPositionUpdate.cs       Submit an observation; return whether it took effect and the snapshot
   Event/PositionChanged.cs          Expose a change event when multiple independent consumers need it
   Service/PositionService.cs        Implements the query and update interfaces
@@ -399,7 +354,7 @@ Start only one consumption loop per ordered queue. With `Channel<T>`, use `await
 
 ### Wait for a free slot when the receive queue is full
 
-Real-time observations and command receipts are each written to bounded queues in order. Instances that use queues read a single capacity from external `appsettings.json`, measured as the number of messages each queue can hold. 10000 is only an example; choose a value based on the project's message size, backlog, and available memory.
+Only when proven processing pressure requires in-process queues, keep observation and receipt processing separate and bounded. These are not offline MQTT buffers. Read capacity from external `appsettings.json` as the number of messages each queue can hold. 10000 is only an example; choose a value based on the project's message size, backlog, and available memory.
 
 ```json
 {
@@ -435,13 +390,13 @@ First look at who triggers the work, whether it has an independent period, and w
 | Scenario | Recommended execution model |
 |---|---|
 | Periodic PLC polling | Edge's `AcquisitionWorker` triggers reads on a timer and reuses the single TCP receive loop. Devices that only report proactively do not need extra polling |
-| Periodic MQTT state reporting | Edge's `ReportWorker` reads the latest read-only snapshot at the reporting interval, preserving the original sampling time and quality. Send the complete snapshot every time, even when values have not changed |
+| Periodic MQTT state reporting | Edge's `ReportWorker` reads the latest snapshot at its own interval. Check internal freshness and validity; report invalid measurements as null. Send full state even when unchanged; the envelope timestamp is message creation time |
 | MQTT message arrival | The client callback receives and hands off the message; avoid adding a Worker to poll for messages or registering callbacks twice |
 | TCP bytes arriving and heartbeats | Each session is owned by `TcpReceiveService`'s exclusive asynchronous receive loop. The corresponding communication module manages heartbeats according to the protocol and reuses the send/receive entry points |
 | Business state change | Call public interfaces directly by default; a Service coordinates multi-step flows. Consider events only when multiple parties need to respond independently |
 | Scheduled archiving | When Backend has an independent archive schedule, use `ArchiveWorker`; create a separate database scope for each job and do not block real-time collection |
 
-If a read-only demonstration requires collection followed by immediate reporting in the same cycle and waiting is acceptable, the same loop can be shared. Avoid enabling both per-frame publishing and periodic reporting, which would cause duplicates. The latest-snapshot strategy applies only to state that may be coalesced and must not overwrite historical samples or command receipts.
+Keep acquisition independent of publishing so a slow publish cannot block a read. Choose the reporting trigger by business need; default to a separate fixed period. Avoid simultaneous per-frame and periodic publishing. The latest-snapshot strategy applies only to state that may be coalesced and must not overwrite historical samples or command receipts.
 
 **Offline verification** Using a controllable clock and simulated publisher, pause periodic reporting once. Advance two collection periods and verify that new observations are still processed. After resuming publishing, check the snapshot's sampling time and quality. Then simulate reconnection and inject a message, verifying that no duplicate receive loop or callback is added.
 
@@ -468,7 +423,7 @@ For example, the dashboard needs to show the current position. In the first vers
 The following method handles only candidate receipts for which identity, task, batch, and completion evidence have already been verified. The caller provides the non-empty current step, `isExecuting` comes from the currently persisted state, and the return value is not a transaction result.
 
 ```csharp
-public enum Decision { Ignore, VerifyStop, TrySettle }
+public enum Decision { Ignore = 0, VerifyStop = 1, TrySettle = 2 }
 
 public static class StepRules
 {

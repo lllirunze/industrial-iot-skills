@@ -6,7 +6,7 @@ These are team design preferences. When creating a new Backend / Edge, dividing 
 
 When designing general-purpose capabilities, check the project and the standard library first, then internal package sources and existing second-party packages, and then compare third-party components. Select based on target framework, deployment environment, licensing, maintenance status, and key behavior. If an internal source is not visible, state that it has not yet been verified. When configuration or a local extension meets the need, keep the component and implement only the missing business rules.
 
-For example, when converting a position snapshot to a REST response, if an internal second-party package already provides a clear mapping method, call it directly instead of replacing it with hand-written mapping because there are few fields, and do not wrap it in another helper class that only forwards. When no suitable component exists, evaluate Mapperly. Run it once each with a real zero value and a missing value to verify that the component preserves the distinction. If compatibility is genuinely impossible, record the failure sample and the minimum scope requiring an in-house implementation.
+For example, new projects map a position snapshot to a REST response with Mapperly, using one mapper per module. Use LINQ `Select` in queries and hand-code business decisions, not JSON round trips. Preserve compatible existing mappings rather than wrapping or replacing them for style. Verify that zero and a missing value stay distinct.
 
 ## Consider deployment cost when reusing components
 

@@ -1,31 +1,53 @@
-# Backend Pushes Real-Time Changes to the Frontend and Unity
+# Backend push to Web and Unity
 
-By default, implement only the Backend side; client behavior is an integration contract. Use REST to submit business requests and read snapshots and history. While online, clients receive actual changes through SignalR, with no periodic GET polling and no requirement for clients to subscribe to MQTT.
+Default to implementing Backend only. Keep queries, history and business operations (including control) on REST. SignalR manages subscriptions and pushes display events; no periodic GET polling, direct MQTT subscriptions by the UI, or control methods on the Hub. Preserve already published contracts.
 
-## Expose Only Events That Need to Be Displayed
+## One strongly typed Hub per major version
 
-Organize the Hub and pusher in `Backend/Communication/SignalR/`. The names below are examples; existing projects keep their original contracts.
+Use `Backend/Communication/SignalR/` for `RealtimeHub : Hub<IRealtimeClient>` and its pusher. Map `/hubs/v1/realtime` once for all clients. Use `System.Text.Json` via `AddSignalR().AddJsonProtocol(...)`; apply the same wire settings as REST and MQTT explicitly to `PayloadSerializerOptions`, not the Hub protocol framing. For example, use `Example.Contracts.WireJson.Configure` on each channel's options. Register authentication and authorization before exposing the Hub.
 
-| Event | Trigger condition | Payload and receiving scope |
+| Direction | Contract | Example |
 |---|---|---|
-| `DeviceStateChanged` | A current property or its quality changes in the in-memory snapshot | Site, device, property, value, unit, quality, sample time, and version, sent to device subscribers with read permission |
-| `CommandProgressChanged` | Backend adopts evidence and commits a new command stage | Site, device, command number, stage, and version, sent only to users authorized to view that command |
+| Client → Hub | `SubscribeDevices(SubscribeDevicesRequest)` or `UnsubscribeDevices(UnsubscribeDevicesRequest)`; one typed argument each | `{"deviceIds":["D03"]}` even for one device |
+| Hub invocation result | `SignalRResult<T>` with `success`, `message`, `data`; no HTTP status wrapper | `{"success":true,"message":"Subscribed","data":null}` |
+| Server → client | One `SignalRMessage<T>` argument with `timestamp` (UTC milliseconds) and `data` | `ShipLoaderStateChanged` below |
 
-1. The Hub verifies user identity and resource permissions; the server generates group identifiers. Do not accept arbitrary group names directly or broadcast to all connections. When permissions are revoked, remove the corresponding connections from their groups. See [SignalR users and groups](https://learn.microsoft.com/aspnet/core/signalr/groups).
-2. Ordinary device state is pushed after the in-memory snapshot updates, without waiting for history to be persisted. Alarms and command progress are still pushed after the business transaction commits. The pusher sends to the target group or user through [IHubContext](https://learn.microsoft.com/aspnet/core/signalr/hubcontext). Business objects do not hold the Hub, and MQTT callbacks do not forward raw frames directly. Backfilled history does not trigger real-time pushes, and a rolled-back business transaction does not push that business change.
-   Ordinary device state is pushed immediately each time it is adopted and changes the in-memory snapshot, with no additional fixed-interval coalescing or throttling; the same version is not pushed again when rejected or duplicated. Evaluate coalescing only when pressure from the actual device count or reporting frequency materializes.
-3. On the first connection or when reconnecting, register event handlers and complete authorized subscriptions first, then read a REST snapshot once. Buffer pushes received while the snapshot request is in flight and coalesce them by version for the same object. Compare device properties by site, device, and property, and commands by site and command number. Use backend versions consistent with the snapshot; avoid using PLC sequence numbers directly, since they reset across sessions.
+Use `List<string> DeviceIds` initialized to `[]`. Check the authenticated principal and each requested resource before joining any group; reject unauthorized requests without claiming success. Generate group names on the server, isolate sites and remove revoked memberships. Never accept arbitrary group names. Use [groups and users](https://learn.microsoft.com/aspnet/core/signalr/groups) according to the audience: device subscribers for state, authorized areas for alarms, permitted users for task or command progress. Broadcast only genuinely public notices within an authorized audience.
 
-## Offline Acceptance
+## Independent event contracts
 
-Reuse the [ship loader observation](receipts.md) example. The fake pusher emits the following event only to authorized D03 subscribers; the client already has the fields needed for display and does not need to request details again.
+Name `IRealtimeClient` methods in PascalCase after the business object and change. Define a distinct typed `*Event` under the owning module's `Event/` for each machine type. Example interface signatures (add XML comments in project code):
 
-```json
+```csharp
+public interface IRealtimeClient
 {
-  "site": "A", "device": "D03", "property": "BoomExtension",
-  "value": 12.3, "unit": "m", "quality": "Good",
-  "observedAt": "2026-01-01T08:00:00Z", "revision": 42
+    Task ScraperStateChanged(SignalRMessage<ScraperStateChangedEvent> message);
+    Task ShipLoaderStateChanged(SignalRMessage<ShipLoaderStateChangedEvent> message);
+    Task DischargerStateChanged(SignalRMessage<DischargerStateChangedEvent> message);
 }
 ```
 
-Simulate a snapshot at version 41 returning after event 42; the final display still shows 12.3 m. A failed push does not roll back the already-updated in-memory state, and the device command is not resent. If C42 confirms only a local write, the push stage remains `WrittenLocally`; do not infer that the action is complete from successful sending.
+Use [IHubContext](https://learn.microsoft.com/aspnet/core/signalr/hubcontext) typed as `IHubContext<RealtimeHub, IRealtimeClient>` outside the Hub. For example, `await hub.Clients.Group(groupName).ShipLoaderStateChanged(message);`. Use the module's Mapperly mapper for ordinary fields, never a shared REST DTO, MQTT message, entity or raw frame. Each state event carries one device's complete visible state, including `deviceId` and `deviceType` inside `data`. Do not batch devices or send patches.
+
+- The MQTT handler updates Backend state, not the Hub. Push independently after an accepted in-memory change by default, without waiting for history storage. Choose timing to suit the project; don't require a timer or extra bus. Backfills and rejected duplicates do not trigger live updates.
+- Push `AlarmCreated`, `AlarmRecovered`, `TaskStatusChanged` or `CommandProgressChanged` only after the corresponding business change commits. Do not push rolled-back changes. A failed push does not roll back state or trigger a device command.
+- On connect or reconnect, register handlers, restore authorized subscriptions and establish current state according to the project. Examples: read a REST snapshot once or send an initial full event after subscription. Until refreshed, mark old values stale. If snapshots can race pushes, buffer events and reconcile by a shared Backend revision per site/device (or another proven ordering rule). Revisions are optional; timestamps or session-reset PLC counters alone are not order guarantees.
+
+## Offline acceptance
+
+Reuse the [ship loader observation](receipts.md) with a fake pusher. Only authorized D03 subscribers receive `ShipLoaderStateChanged`. The following is the event argument, not a SignalR transport frame; the fictional device exposes only boom extension (`position`, meters).
+
+```json
+{
+  "timestamp": "2026-12-29T12:00:00.123Z",
+  "data": {
+    "deviceId": "D03",
+    "deviceType": "ShipLoader",
+    "position": 12.3
+  }
+}
+```
+
+Assert the exact event name, audience and complete argument. Repeat with zero and unavailable position (`null`); neither may disappear. Check unauthorized subscription, cancellation, revocation and reconnect. In a revisioned project, a late snapshot at 41 must not overwrite event 42. For T37/C42 with local write and only echo 16 while waiting for 17, stage stays `WrittenLocally`; successful push is not PLC acceptance or mechanical completion.
+
+After approval, maintain one concise `docs/signalr.md`. Describe the common shapes once; record each method/event, purpose, direction, trigger, field names, types, nullability, meaning, units and complete JSON examples. Add XML comments to contract types and fields in the project language (English by default). Test key contracts against independent samples. Keep compatible additions on v1; introduce `/hubs/v2/realtime` only for breaking changes.

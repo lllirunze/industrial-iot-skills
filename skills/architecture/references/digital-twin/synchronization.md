@@ -2,10 +2,10 @@
 
 Separate the model (which properties, units, and capabilities exist), the instance (which physical unit), and the binding (who collects from which point). IP address, display name, and scene node are not asset primary keys. Distinguish "the device belongs to a warehouse" from "a task temporarily occupies a warehouse"; relationships have validity intervals, and replacing a machine does not inherit the old machine's identity.
 
-Offline sample, not a production protocol:
+Offline example of internal evidence, not a transmitted DTO. Position is in meters by contract. Quality is derived locally; session, sequence and source time are available in this example, not implied by the [default MQTT envelope](../data-and-contracts/evidence.md).
 
 ```json
-{"site":"A","asset":"D1","property":"Position","value":12.3,"unit":"m","quality":"Good","source":"sim","session":"b7","sequence":105,"observedAt":"2026-01-01T08:00:00Z","receivedAt":"2026-01-01T08:00:01Z","mappingVersion":2,"mode":"Simulation"}
+{"site":"A","asset":"D1","property":"Position","value":12.3,"quality":"Good","source":"sim","session":"b7","sequence":105,"observedAt":"2026-01-01T08:00:00.000Z","receivedAt":"2026-01-01T08:00:01.000Z","mappingVersion":2,"mode":"Simulation"}
 ```
 
 1. Validate the source and instance binding. If the source time is missing, leave it blank and separately record the collection time, receive time, and clock trustworthiness. Define the allowed display latency, the maximum age required for control, and the maximum time skew between multiple signals separately; do not substitute refresh rate for timeliness.
@@ -13,7 +13,7 @@ Offline sample, not a production protocol:
 3. Store the latest quality, the last valid value, and the validity time separately. After bad frame 106, display "last 12.3 m, currently invalid" and do not replace the value with zero; alarms that are independently valid in the same frame are still processed. Even if no more frames arrive, expire the value according to the clock; a heartbeat does not refresh the position. When a result depends on an expired value, mark that result as unknown.
 4. Actual measurements are updated only by qualified observations; long-term desired configuration requires version confirmation; prediction, interpolation, and playback each use a separate view. A start command is not a desired value that can be synchronized automatically. Isolate simulation from production by credentials and write endpoints, not by a mode field.
 
-The 3D coordinates are maintained by the scene mapping: two points determine direction and scale, a third point independently verifies the error, and the mapping version in effect at the time is retained. On subscription, use a versioned snapshot to bridge incremental updates; if a sequence is missing, fetch again. When leaving playback, reload the real-time snapshot; never treat the last frame as the current field state.
+The 3D coordinates are maintained by the scene mapping: two points determine direction and scale, a third point independently verifies the error, and the mapping version in effect at the time is retained. On subscription or leaving playback, recover current state through a snapshot or fresh full push. Use versions where ordering requires them; never treat the last playback frame as current field state.
 
 **Acceptance**: Using a controllable clock, first send a valid zero value, then a missing measurement, and then heartbeats only. The UI should distinguish zero, missing, and expired, and the task module must not infer from these that the equipment has stopped.
 

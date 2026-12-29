@@ -7,7 +7,8 @@ Fill this in by stage. For anything not verified, state why; for anything not ap
 - [ ] User goal and scope: ___; basis, version, and adjacent implementation: ___; out of scope: ___.
 - [ ] When module collaboration is involved, the rule is maintained by ___ and other modules call it through ___. New dependencies are acyclic; existing behavior ___ has been verified with ___.
 - [ ] Normal sample ___ → expected ___ → actual ___; when fixing a defect, retain the regression test, record results before and after the fix, and re-run the normal flow.
-- [ ] Minimal change; each independent business class has its own file; tests are organized by business path; names reflect the stage and unit; key comments explain why; existing contracts remain compatible.
+- [ ] Minimal change; each independent business class has its own file; test by business path. Explain stages, units and missing values in XML comments, not unit suffixes on physical quantities.
+- [ ] For changed public contracts, compare OpenAPI, `docs/mqtt.md` or `docs/signalr.md` with captured offline JSON. Exercise old/new readers and writers, explicit nulls versus zero and false, and empty collections. Version incompatible changes; obtain approval before creating missing documents.
 - [ ] Verified isolation target and stop conditions: ___; actual verification commands and results: ___; unverified items: ___.
 
 ## Check Immediately When Machinery or Data Is Involved

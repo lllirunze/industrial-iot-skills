@@ -75,12 +75,12 @@ New projects use the TimescaleDB extension in the same PostgreSQL database by de
 |---|---|---|
 | Device registries, bindings, tasks, commands, and occupancy | Ordinary PostgreSQL tables | Update by business identifier and version. Advance only after a receipt is correlated with the command; do not infer action completion from historical curves |
 | Edge local state | Machine in memory | Hold observations and quality from the current run; wait for new observations after restart. The communication service re-establishes the connection session |
-| Backend real-time queries | `MachineManager` in-memory snapshot | REST and SignalR share the same version, retaining the last valid value, original sampling time, and latest quality; do not create a separate current-state table |
+| Backend real-time queries | `MachineManager` in-memory snapshot | REST and SignalR map the same snapshot to distinct types. Only introduce a shared state version when needed for ordering. Keep last trusted values separate from unavailable current values; no current-state table. |
 | Historical observations | TimescaleDB [hypertables](https://www.tigerdata.com/docs/learn/hypertables/understand-hypertables) | Store device, property, value, unit, quality, session, sequence, sampling time, and receive time. Define the time partition basis explicitly; without a sampling time, do not pass off the receive time as the sampling time |
 
 **History storage is off by default.** New projects store no observation history by default and keep only in-memory real-time state. Only when a project explicitly requests history curves, traceability, or analysis should storage be added for specific devices and properties; do not build in advance a configuration system for “whether to store each property”, and do not store every frame or save all snapshots periodically by default. When there is no retention requirement, real-time queries and pushes do not depend on database writes. Necessary business records such as tasks, commands, occupancy, and alarms are still stored under their respective transaction rules.
 
-**Disconnected display** exposes the last trusted value, original sampling time, and current quality by default. Under site agreements, some properties may appear unknown in the real-time view. Do not zero out persisted records or overwrite the sampling time with the reconnection time. Restore the live flag for each property separately once a fresh, valid observation arrives for it.
+**Disconnected display** marks unavailable current measurements as null. Show last-known data separately, with its age only if known. Never infer sampling time from envelope creation, receipt or reconnection. Do not zero out persisted records. Restore each live value only on fresh, valid evidence. History examples below assume a separately agreed source of sample times and ordering, not extra default telemetry fields.
 
 **Restart verification**: when only position is displayed, enter 12.3 m and verify that the real-time query and push show it and that the number of observation writes to the database is zero. After clearing memory, the real-time position is unknown. If history retention is separately required, query the most recent trusted sample as needed and display “Last 12.3 m, waiting for a new observation” without refreshing the original sampling time. A heartbeat alone does not restore the live value. After a new observation of 0 m arrives with the correct binding and valid quality, the live value becomes 0 m; late history query results must not overwrite it.
 
@@ -90,17 +90,17 @@ For the offline assertion, use the 12.3 m sample with sequence number 105: both 
 
 ## Categorized Retransmission and Task Reconciliation
 
-Complete all forward business flows first; do not build an offline retransmission mechanism in advance. When implementing it later, if the offline cache is full, retain existing entries and reject new ones; do not overwrite old data, and do not block PLC communication or safety handling. This applies only to the offline cache and does not change the convention of waiting asynchronously when an ordinary consumer queue is full. Mechanical safety checks are not postponed.
+New MQTT clients do not buffer outgoing messages during outages. Keep updating current state independently; a snapshot is not a replay queue. Explicit lossless delivery requirements need a separate approved design before relying on that guarantee.
 
 When Backend and Edge lose connectivity, first block new starts for affected tasks and retain occupancy. Edge keeps monitoring and the authorized stop path. Only when PLC communication is normal, the site permits it, and interlocks are valid may the PLC independently complete the current action already started; if protection trips or the device loses communication, follow the site safety procedure. Retransmission must not block safety-related communication.
 
-**The Edge offline cache uses process memory only by default**; it does not write local files and does not introduce SQLite or another database. The cache belongs to the instance and must not be cleared when the MQTT session is rebuilt. Entries not yet sent are lost when the process exits or power is lost; records already committed by Backend are unaffected. After restart, collect anew; missing events cannot be inferred from the current snapshot. When a receipt is missing, retain the last provable stage and occupancy; do not resend or continue work.
+**Offline check:** disconnect a fake publisher, change a measurement twice and reconnect. Check that collection continued and only the latest full state is reported, with no backlog or automatic command dispatch. A snapshot cannot reconstruct missed alarms or receipts.
 
 | Data | Handling during loss of connectivity and reconnection |
 |---|---|
-| Normal real-time state | Resume periodic full reporting of the latest snapshot, retaining sampling time and quality; do not replay frames as real-time state. Messages already enqueued are still validated in order. |
-| Historical samples | Cache and retransmit as required by the project; write only history and do not trigger real-time scheduling. |
-| Alarm occurrence and clearing, task results, command receipts | Edge caches and retransmits them, preserving the original occurrence time, device, and event identifier, and deduplicates by the original task, step, and command correlation. Retain both occurrence and clearing; do not send only the final state. |
+| Normal state and heartbeat | Resume with the latest full state and fresh heartbeats only. Never pass stale values off as fresh. |
+| Historical samples | Leave gaps visible. Separately approved historical imports never trigger scheduling. |
+| Alarm transitions, task results, command receipts | No automatic replay. Preserve evidence gaps and deduplicate any late results by their original identifiers; missing receipts leave the stage and occupancy unchanged. |
 | Start commands | Not treated as retransmission data. Do not resend unacknowledged commands on reconnection, restart, queue recovery, or receipt of a late receipt. |
 
 When task control is in use, Backend saves the fact of the interruption, and both before scheduling and before Edge writes, check whether the original task is still authorized to execute. Check old queue entries one by one; do not let them through merely because connectivity is restored. Restoring communication and collection does not resume the original task and does not generate a replacement order or draft.

@@ -80,8 +80,8 @@ jobs:
       - name: Test PowerShell offline copying
         run: pwsh -NoProfile -File ./tests/Copy-Skills.Tests.ps1
 
-      - name: Test Node.js installation entrypoints
-        run: node --test tests/install.test.cjs tests/release.test.cjs
+      - name: Test wire examples, installation and release metadata
+        run: node --test tests/contracts.test.cjs tests/install.test.cjs tests/release.test.cjs
 
       - name: Validate middleware configuration without starting containers
         run: docker compose version && node --test tests/docker.test.cjs

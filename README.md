@@ -27,6 +27,18 @@ For a new project, the recommended order is to first get "a simulated observatio
 
 Java developers moving to C# can first read [C# conventions](skills/development/references/languages/csharp/conventions.md), [project organization](skills/development/references/engineering/implementation.md), and [formatting and naming examples](skills/development/assets/editorconfig/.editorconfig.example). The examples do not automatically override the project's build or editor configuration.
 
+## Communication contracts
+
+For new projects, start with the [wire contract](skills/architecture/references/data-and-contracts/evidence.md). Keep published interfaces compatible; these examples are team defaults, not protocol requirements.
+
+| Boundary | Example |
+|---|---|
+| [REST](skills/development/references/engineering/api.md) | `GET /list`, `POST /page`, DELETE with a JSON body; six-field results with real HTTP status |
+| [MQTT](skills/development/references/messaging/receipts.md) | Backend and Edge share only MQTT types and enums through `src/Contracts/`. QoS 0, no retain or offline replay: events can be lost. |
+| [SignalR](skills/development/references/messaging/signalr.md) | `/hubs/v1/realtime` manages subscriptions and pushes one full device state per event. Business requests stay on REST. |
+
+Try the [offline checks](skills/quality/references/testing/contracts.md): follow D03's position through the three channels, then distinguish zero from unavailable. For a discrepancy, [trace the first mismatch](skills/troubleshooting/references/communication/trace.md).
+
 ## Project layout: always include `docker/`, select services as needed
 
 Every new project gets a root `docker/` beside `src/`, even [without local services](skills/development/assets/docker-empty/README.md). Use [one Compose file and service-specific directories](skills/architecture/references/system-design/middleware.md). The [EMQX and TimescaleDB example](skills/development/assets/docker/README.md) is one possible selection, not a default stack. Docker initializes databases, roles and extensions; Backend owns business migrations. Extra dashboards, [offline delivery](skills/development/references/engineering/docker-offline.md) and application containers require explicit requests. Installing skills never starts services or changes Backend, Edge or Unity publishing.
@@ -100,7 +112,7 @@ dotnet test ./tests/Skills.Tests
 ./tests/Copy-Skills.Tests.ps1
 ```
 
-If you modify the installation, update, or release entry points, also run `node --test tests/install.test.cjs tests/release.test.cjs` with Node.js; this covers installation, rejection of local modifications during updates, release version validation, and cross-directory conflicts.
+Run `node --test tests/contracts.test.cjs tests/install.test.cjs tests/release.test.cjs` for JSON examples, installation, protection of local edits, release validation and cross-directory conflicts. The .NET suite also exercises the [JSON settings](skills/development/assets/contracts/WireJson.cs).
 
 Test coverage: [independent package checks](tests/Skills.Tests/SkillPackageTests.cs), [C42 command-stage examples](examples/Backend/CommandProgress.cs), [stage assertions](tests/Skills.Tests/CommandProgressTests.cs), temporary-project copying and conflict protection, and installation, update, and release metadata validation. See also [routing and manual acceptance](tests/routing.md). The examples are not control programs and cannot prove that a real device acts only once.
 

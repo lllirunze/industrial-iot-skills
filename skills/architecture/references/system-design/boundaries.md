@@ -20,7 +20,7 @@ flowchart LR
 |---|---|---|
 | Dispatch a command | REST entry → Backend validates authorization, target, and occupancy → record command → MQTT → designated Edge validates and hands it to the machine-type object → protocol encoding → TCP write | Track by command ID; record acceptance, publish, local write, and field evidence separately |
 | Report data | Edge receives the complete frame and decodes it according to the protocol. Independent observations go through telemetry; feedback that can be correlated to a command goes through receipts; the same frame may produce both types of message | PLC unsolicited reports do not require a prior REST request. Observations update the twin, and receipts advance the command according to evidence |
-| Real-time push | Backend updates the in-memory snapshot → SignalR → authorized front-end or Unity connection | When online, consume pushes directly. Bridge the first subscription and reconnection with a REST snapshot; do not poll periodically or pass through raw MQTT messages |
+| Real-time push | Backend updates the in-memory snapshot → independent SignalR policy → authorized front-end or Unity connection | Recover fresh state on connection or reconnection by project agreement. Do not poll periodically or forward raw MQTT messages |
 | Storage and query | Backend use cases process messages and write business state and historical samples to the corresponding tables. REST queries read the current snapshot, command stage, or history for a time range | Queries do not trigger PLC reads or writes. Backfilling history does not roll back current state or dispatch commands |
 
 **Basis and limitations**: ISO 23247-2:2021 §3, §5.2, and §5.3.1 distinguish domains from implementation entities. The observable manufacturing domain is the represented real-world object, outside the twin framework; within the framework, distinguish the device communication domain, digital twin domain, and user domain. This document maps edge, site services, and consuming clients to those three classes of responsibility. Domains are not processes; the following folders, database, and messaging approach are engineering recommendations, not standard clauses or proof of compliance.
@@ -29,7 +29,7 @@ flowchart LR
 
 By team convention, `docs/` explains confirmed, current behavior to project users. Keep it under version control, outside the application runtime. The root README introduces the project and links to `docs/README.md`, the only document index (title, purpose, link).
 
-Group pages by technical topic, not by application. Use lowercase English directories such as `architecture/`, `database/`, `api/`, `mqtt/`, `plc/`, `deployment/` and `testing/` only as needed. Use Chinese filenames for topic pages. Keep existing layouts unless migration is approved.
+Group pages by technical topic, not by application. Use lowercase English directories such as `architecture/`, `database/`, `plc/`, `deployment/` and `testing/` only as needed. Use Chinese filenames for general topic pages. For communication contracts use only `docs/mqtt.md` and `docs/signalr.md` plus generated REST documentation. Follow the project's language, defaulting to English for new contracts. Present the plan in chat and obtain approval before creating any page or index. Keep existing layouts unless migration is approved.
 
 Describe each result once. For example, link both applications to one MQTT topic definition rather than maintaining two copies. Link to generated references such as OpenAPI. Check that readers can find the relevant page from the index and identify the expected result without reading code.
 
@@ -37,10 +37,15 @@ Describe each result once. For example, link both applications to one MQTT topic
 
 This is the default organization for new projects. One backend centrally maintains the device registry, twin state, and cross-machine scheduling. Each Edge instance connects to only one machine, and all instances use the same release package. By team convention, new projects use lowercase repository-level directories (`src/`, `tests/`, `docs/`, `tool/`). C# project directories and their internal source directories use PascalCase, for example `src/Edge/Machines/ShipLoader/`. Existing projects keep their existing conventions. The three machines below are illustrative only; create directories according to actual needs.
 
-By default, a new project provides one main solution file at the repository root containing Backend, Edge, and their respective test projects, but not `tool/`. The solution is only a unified development and build entry point; it does not change the independent deployment of Backend and Edge.
+By default, a new project provides one main solution file at the repository root containing Backend, Edge, Contracts and the application test projects, but not `tool/`. Backend and Edge each use a `ProjectReference` to Contracts. Each application publishes its own copy; rebuilding one does not update deployed peers. Test mixed-version interoperability.
 
 ```text
 src/
+  Contracts/                 Shared MQTT wire library; no clients, ORM, runtime state or business code
+    Enum/DeviceType.cs
+    Mqtt/MqttMessage.cs
+    Mqtt/Common/HeartbeatMessage.cs
+    Mqtt/ShipLoader/ShipLoaderTelemetryMessage.cs
   Backend/
     Communication/SignalR/   Hub manages subscriptions; the pusher sends state, alarm changes, and command progress
     Persistence/             Database connections, ORM registration, and transaction support
@@ -87,9 +92,9 @@ docker/                      Always present in new projects; outside solution an
 
 Keep [service-specific files](middleware.md) under `docker/<service>/` as needed. The directory does not require a Docker installation or dictate site deployment.
 
-Both sides' `Communication/Mqtt/` use the same division of responsibilities. Other modules call it through `Interface/IMqttService.cs`, and `Service/MqttService.cs` coordinates connection, publishing, and subscription. MQTT business payloads go in the owning business module's `Message/`. Types used only for in-process calls, such as publish results, go in the communication module's `Model/`. The two sides interoperate through the topic and payload contract.
+Both sides' `Communication/Mqtt/` use the same division of responsibilities. Other modules call it through `Interface/IMqttService.cs`, and `Service/MqttService.cs` coordinates connection, publishing, and subscription. Put common payloads in `Contracts/Mqtt/Common/` and machine-specific ones in `Contracts/Mqtt/<MachineType>/`. Reserve module-local `Message/` for unshared messages; do not duplicate shared contracts. In-process publish results belong in the communication module's `Model/`.
 
-Backend and Edge can be built and deployed independently. Machine-type directories are released with Edge, so there is no need to copy the project for every machine. Each side connects to the MQTT Broker and collaborates according to the [message contract](../data-and-contracts/evidence.md), avoiding references to each other's business implementations. In the first version, the topic table and JSON samples can be placed in the repository's `docs/mqtt/`, with tests on both sides reading the same sample. When validating only one offline property, you can first compose a sample adapter and a business object inside the test process.
+Machine-type directories are released with Edge; do not copy the project per machine. Each side connects to the broker according to the [message contract](../data-and-contracts/evidence.md), without referencing the other's business implementation. Test both ends against one independently defined sample; start with an offline adapter and one property.
 
 ## Small tools and scripts live in the root tool/ directory
 
@@ -114,7 +119,7 @@ Take "the dashboard displays position, and scheduling decides whether the positi
 | Fact | Who maintains it, and based on what | How to interpret it after disconnection |
 |---|---|---|
 | Whether the connection is available | Edge's Driver maintains it from the current session | Reconnection restores communication only and does not prove that the position has been updated |
-| Last trusted position | Backend's Positions updates it from observations with device identity, unit, quality, and sampling time | Retain the last trusted value and time, mark disconnected or expired, and do not overwrite with zero |
+| Last trusted position | Backend checks identity, the documented unit, validity and available sampling evidence; message creation time cannot establish sample age | Retain the last trusted value and known time, mark disconnected or expired, and do not overwrite with zero |
 | Whether the position meets this scheduling request | Dispatch reads the snapshot and evaluates quality and data age against task requirements | When evidence is insufficient, do not allow a new start and do not write back to position quality |
 
 **Backend's top-level modules are divided by business or independent technical capability; second-level directories are grouped by actual responsibility.** `Positions` and `Dispatch` maintain observation facts and business decisions respectively; `Api`, `Communication`, and `Persistence` integrate with external systems and do not own scheduling rules. By team convention, Backend business modules and Edge machine-type modules create directories by responsibility, using singular names. Even with only one model and one service, place them in `Model/` and `Service/` respectively. When scheduling must coordinate multiple steps, maintain task state, and independently test eligibility rules, it can be structured as follows:
@@ -142,7 +147,7 @@ Replay one PLC overheat alarm offline, then simulate disconnection and reconnect
 
 **Business data access belongs to the owning module's `Repository/`.** Even for lookup by ID alone, the call path is `DeviceService → DeviceRepository → SqlSugar`. Cross-module queries go through the provider's public interfaces; avoid directly referencing another module's Repository. The root-level `Persistence/` handles shared database infrastructure. Modules that do not access the database do not create repository files.
 
-**Group data types into directories by purpose.** Taking the position module as an example, `Message/` defines MQTT payloads, `Model/` maintains business state, `Entity/` maps database tables, and `Dto/` defines REST requests and responses. Field conversion between objects is concentrated in the module's `Mapper/`, organized separately for message, entity, and REST purposes; ordinary fields are preferably mapped by an existing component. Service coordinates calls, and Model decides whether to accept an observation. When checking newly added database audit fields, REST responses and MQTT payloads should remain unchanged. Edge machine types that only collect and report do not need to create `Entity/` and `Dto/`.
+**Group data types by purpose.** Use `Model/` for business state, `Entity/` for database rows, `Dto/` for REST `Request` and `Response` types, and `Event/` for SignalR `Event` types. Keep wire objects separate even when fields match. One Mapperly mapper per module (e.g. `Mapper/DeviceMapper.cs`) handles ordinary fields. Project database columns with LINQ `Select`; handle special business rules explicitly. Never map by serializing to JSON and reading back. Adding an internal audit field must not change any external output. Edge collection alone needs neither `Entity/` nor `Dto/`.
 
 **Put business constants in separate files by responsibility.** Backend and Edge place them under the owning module's `Constant/`, named "module name + responsibility + Constant". Put scraper alarm constants in `ScraperAlarmConstant.cs` and state constants in `ScraperStateConstant.cs`. If only alarm constants exist, create only the first file. Check whether changing an alarm constant requires touching unrelated state definitions. Maintain tunable parameters, protocol codes, and external contracts together with their respective owners.
 
@@ -154,7 +159,7 @@ Replay one PLC overheat alarm offline, then simulate disconnection and reconnect
 
 ## Classify background tasks by trigger
 
-At each reporting time, Edge reads one complete snapshot containing all agreed state fields. There is no need to maintain a copy of the previous send, compare field by field, or create a separate change-reporting channel. Command receipts and alarms that the protocol requires to be delivered independently follow their own contracts.
+Collection updates one typed state per machine type and never calls the publisher. At each reporting time, the publisher reads the latest complete snapshot, not a field delta. Default to fixed intervals; choose timing independently of collection. Do not queue reports offline. Command receipts and alarms follow their own contracts.
 
 When periodic collection, periodic reporting, and timed archiving each have independent periods, each is triggered by its own Worker. Communication components handle receiving and heartbeats; business state changes notify independent consumers as needed. Share one execution loop only when two steps always complete sequentially within the same trigger and are allowed to wait for each other. For example, when periodic reporting is affected by network latency, collection should be able to proceed independently.
 
@@ -211,7 +216,7 @@ A business Model can make judgments based on its own data and maintain state. A 
 
 1. Edge's Driver reads raw data, and Protocol decodes it into observations with units according to the point table version. The machine-type object interprets the observation's business meaning for this machine; the collection loop calls only assembled objects.
 2. Backend locates the device through `MachineManager`. `DevicePosition` evaluates the position update through `Observe`; once accepted, `MachineManager` publishes the new in-memory version without waiting for a history write. APIs, timers, and message callbacks do not modify device properties directly.
-3. REST serves the current snapshot, and SignalR pushes subsequent changes. Both share the read-only view and version rules. If scheduling is needed, the scheduling object judges whether the snapshot meets this task's requirements. Drivers and database implementations are assembled at startup. Simple stateless conversions can remain functions.
+3. REST serves the current snapshot, and SignalR pushes full state for one device at a time. Both map from the same read-only view into separate types and agree on ordering when needed. If scheduling is needed, the scheduling object judges whether the snapshot meets this task's requirements. Drivers and database implementations are assembled at startup. Simple stateless conversions can remain functions.
 
 Do not let Dispatch modify the position table directly or decode device frames itself. Within the same process, calling a query method directly is enough; define a message or API only when a cross-process boundary already exists. Verify the division with two changes: changing message byte order leaves scheduling tests unchanged, and changing the data age allowed by scheduling leaves driver tests unchanged.
 

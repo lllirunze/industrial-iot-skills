@@ -12,5 +12,6 @@
     <PackageReference Include="xunit" Version="2.9.3" />
     <PackageReference Include="xunit.runner.visualstudio" Version="3.1.0" PrivateAssets="all" />
     <Compile Include="../../examples/Backend/*.cs" />
+    <Compile Include="../../skills/development/assets/contracts/WireJson.cs" />
   </ItemGroup>
 </Project>
