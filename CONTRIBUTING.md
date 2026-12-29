@@ -8,10 +8,11 @@ Index new resources with relative links from the package entry point. When chang
 
 ## Maintainer releases
 
-The published GitHub Release tag is the version source for npm. Use `x.y.z` (for example `0.2.0`); legacy `vx.y.z` tags are also accepted. Both spellings map to the same npm version. Never publish both. Only the Actions checkout gets the generated package version and changelog entry; nothing is committed back to `master`. Use GitHub Releases for the full release history.
+The published GitHub Release tag is the version source for npm. Use `x.y.z` (for example `0.4.0`); legacy `vx.y.z` tags are also accepted. Both spellings map to the same npm version. Never publish both. After npm publication succeeds, `sync-version` checks out the latest `master` and commits only `package.json` if the published version is newer. The generated changelog entry stays in the npm package. Use GitHub Releases for the full release history.
 
 ### Initial setup
 
+- The `sync-version` job requests `contents: write` for `GITHUB_TOKEN`. Branch rules must permit its push to `master` for automatic sync. If direct pushes are prohibited, submit the version change via a pull request instead.
 - Add an Actions secret named `NPM_TOKEN` to the GitHub repository settings. It must have permission to publish the `industrial-iot-skills` package and must not be committed to the repository. The release workflow publishes with `NPM_TOKEN` and uses GitHub OIDC to generate npm provenance.
 - Confirm that the package name and publishing account are available on npm; the repository uses the [MIT License](LICENSE) at its root. License changes are explicitly decided by the maintainers; the release script does not modify the license automatically.
 - Only publishing a non-draft, non-pre-release GitHub Release triggers the npm publishing process. The workflow runs CI against the release commit, verifies metadata, then executes `npm publish --access public --provenance`. Never publish separately from a different commit.
@@ -38,5 +39,7 @@ The published GitHub Release tag is the version source for npm. Use `x.y.z` (for
 5. Check GitHub Actions → Release for successful CI and npm publication. The GitHub Release is visible before npm publication finishes. Verify with `npm view industrial-iot-skills@x.y.z version dist.integrity` and `npm view industrial-iot-skills dist-tags`.
 
 If publication fails, check npm first. If the version is absent and the failure was transient or credential-related, fix the cause and re-run the failed jobs on the original workflow run. Editing the Release does not trigger publication. Never republish an existing npm version or move a release tag. If the source needs a fix, release a new patch version. Version bumps and user upgrades remain explicit.
+
+If only `sync-version` fails, npm publication has already succeeded. For a concurrent push, re-run **only the failed job** against fresh `master`; never force-push. For a protected branch, run `node scripts/sync-version.cjs x.y.z` on a branch from current `master` using the verified published version and submit only `package.json` for review.
 
 After users install a fixed version, they update explicitly with npm's `@latest --update`. The updater handles only skills in the installation record and verifies the original file hashes; it refuses to overwrite local modifications, which require a backup and manual migration first. The local `Copy-Skills.ps1` is a separate offline entry point and does not write an installation record.

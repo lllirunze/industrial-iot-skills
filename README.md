@@ -53,7 +53,7 @@ npx --yes industrial-iot-skills@latest --agents architecture development
 
 Choose one of the two commands according to your host. Appending `--dry-run` at the end only previews target paths; npx still downloads and executes the code for that version. Run it only for trusted versions.
 
-For reproducible installs, replace `@latest` with a published version such as `@0.2.0`. Check `npm view industrial-iot-skills versions` first. Use the npm package for versioned installs: the [release workflow](CONTRIBUTING.md#maintainer-releases) sets the final version in the build, not in the Git checkout.
+For reproducible installs, replace `@latest` with a published version such as `@0.4.0`. Check `npm view industrial-iot-skills versions` first. The [release workflow](CONTRIBUTING.md#maintainer-releases) syncs the published version to `master`, but that branch may also contain unreleased changes.
 
 ### Update an installed stable release
 

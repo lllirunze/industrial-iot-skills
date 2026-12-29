@@ -9,7 +9,7 @@ function versionFromTag(tag) {
   return tag.replace(/^v/, '');
 }
 
-// Only the disposable Actions checkout is modified; never commit generated metadata.
+// Prepare the release checkout; only the version is synced separately after publication.
 function prepareRelease(tag, event, root = join(__dirname, '..')) {
   const version = versionFromTag(tag);
   const release = event.release;

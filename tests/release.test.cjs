@@ -3,6 +3,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const { tmpdir } = require('node:os');
 const { join } = require('node:path');
+const { syncVersion } = require('../scripts/sync-version.cjs');
 const {
   releaseNotes,
   prepareRelease,
@@ -52,6 +53,31 @@ function fixture(t, {
   );
   return root;
 }
+
+test('sync advances numerically and preserves source metadata and changelog', t => {
+  const root = fixture(t, { version: '0.9.9' });
+  const log = fs.readFileSync(join(root, 'CHANGELOG.md'), 'utf8');
+  for (const tag of ['v0.10.0', '0.10.1', '1.0.0']) {
+    syncVersion(tag, root);
+    assert.deepEqual(JSON.parse(fs.readFileSync(join(root, 'package.json'))), {
+      name: 'industrial-iot-skills',
+      version: tag.replace(/^v/, ''),
+    });
+    assert.equal(fs.readFileSync(join(root, 'CHANGELOG.md'), 'utf8'), log);
+  }
+});
+
+test('sync skips retries and older releases without rewriting the manifest', t => {
+  const root = fixture(t, { version: '1.10.2' });
+  const path = join(root, 'package.json');
+  const original = fs.readFileSync(path, 'utf8');
+  for (const tag of ['v1.10.2', '1.10.1', '1.9.99', '0.99.99']) {
+    syncVersion(tag, root);
+    assert.equal(fs.readFileSync(path, 'utf8'), original);
+  }
+  assert.throws(() => syncVersion('2.0.0-rc.1', root), /stable release tag/);
+  assert.throws(() => syncVersion('2.0.0', fixture(t, { private: true })), /private/);
+});
 
 test('extracts matching notes when release tag, version, and changelog agree', t => {
   const notes = releaseNotes('v0.2.0', fixture(t));

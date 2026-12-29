@@ -45,3 +45,29 @@ jobs:
             exit 1
           fi
           npm publish --access public --provenance
+
+  sync-version:
+    needs: publish
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          ref: master
+
+      - uses: actions/setup-node@v6
+        with:
+          node-version: '24'
+
+      - name: Record the published npm version on master
+        run: |
+          node scripts/sync-version.cjs "$GITHUB_REF_NAME"
+          if git diff --quiet -- package.json; then
+            echo 'master already records this version or a newer one.'
+            exit 0
+          fi
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git commit -m "chore: sync npm version ${GITHUB_REF_NAME#v}" -- package.json
+          git push origin HEAD:refs/heads/master
