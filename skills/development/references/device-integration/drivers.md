@@ -234,6 +234,60 @@ public static class PositionCodec
 
 Check against independent byte samples: `00 7B` → 12.3 m, `00 00` → 0 m, and `FF FF` or a one-byte-short field → missing measurement, with the calling code recording the reason in each case. Round-trip tests alone may let both ends share the same mistake. For downstream data, scale only once in the corresponding machine type's protocol implementation. When no rounding is specified for 12.34 m, reject it; do not truncate or clamp the value.
 
+## Fixed-length packets: separate receive and send layouts
+
+For new fixed layouts, prefer `LayoutKind.Explicit` with `Size` and `FieldOffset` from the point table. Keep `ReceivePacket`, `ReceiveParser`, `SendPacket` and `SendBuilder` in separate files under the machine type's `Protocol/` when both directions are needed. Do not expose wire structs as business models or add sending to a passive collector. Use manual parsing for variable-length fields; preserve working implementations.
+
+Offline example: a three-byte observation carries a one-byte device ID and the big-endian position above. A two-byte read request uses a different layout. `MemoryMarshal` copies bytes in native order; it does not convert endianness.
+
+```csharp
+using System;
+using System.Buffers.Binary;
+using System.Runtime.InteropServices;
+
+[StructLayout(LayoutKind.Explicit, Size = 3)]
+public struct ReceivePacket
+{
+    [FieldOffset(0)] public byte DeviceId;
+    [FieldOffset(1)] public ushort PositionRaw;
+}
+
+public static class ReceiveParser
+{
+    public static decimal? ParsePosition(ReadOnlySpan<byte> frame, byte expectedId)
+    {
+        if (frame.Length != 3) return null;
+        var packet = MemoryMarshal.Read<ReceivePacket>(frame);
+        if (packet.DeviceId != expectedId) return null;
+
+        ushort raw = BitConverter.IsLittleEndian
+            ? BinaryPrimitives.ReverseEndianness(packet.PositionRaw)
+            : packet.PositionRaw;
+        return raw == ushort.MaxValue ? null : raw / 10m;
+    }
+}
+
+[StructLayout(LayoutKind.Explicit, Size = 2)]
+public struct SendPacket
+{
+    [FieldOffset(0)] public byte Operation;
+    [FieldOffset(1)] public byte DeviceId;
+}
+
+public static class SendBuilder
+{
+    public static byte[] BuildReadRequest(byte deviceId)
+    {
+        var packet = new SendPacket { Operation = 0x03, DeviceId = deviceId };
+        var bytes = new byte[2];
+        MemoryMarshal.Write(bytes, in packet);
+        return bytes;
+    }
+}
+```
+
+For device 1, assert `01 00 7B` → 12.3 m, `01 00 00` → 0 m and `01 FF FF` → missing. Reject wrong IDs and wrong lengths without updating state. Independently assert `BuildReadRequest(1)` → `03 01` without opening a socket.
+
 ## Bidirectional TCP between Edge and PLC
 
 First confirm from the protocol who initiates the connection, frame boundaries, request/response behavior, and unsolicited reporting capability. The machine type determines business behavior, while the connection configuration determines whether TCP uses a client or server role. Each connection has only one read loop, so command handlers and collection tasks do not compete to read the same byte stream.
@@ -241,6 +295,45 @@ First confirm from the protocol who initiates the connection, frame boundaries, 
 - **Downstream**. The MQTT adapter passes a validated message to the machine-type use case. The machine object verifies capability and state, the Protocol encodes according to the version, and the Driver performs the TCP write. Report this stage only after the local write completes; do not infer PLC acceptance from a successful send.
 - **Upstream**. After the Driver receives bytes, it extracts complete frames according to the Protocol's framing rules. Pass independent observations to the machine-type object and publish them according to [message mapping](../messaging/receipts.md). Match responses to the original request using the machine, session, and protocol correlation fields; do not treat the next frame as the response to that command. When only polling is supported, the collection use case initiates read requests and reuses the same receive entry point.
 - **Offline verification**. Split an unsolicited frame into two segments with a response immediately after the second segment. The first segment must produce no business event, and the remaining segments should each be parsed exactly once. If the protocol has no reliable correlation field, first confirm the allowed number of in-flight requests; do not guess which request feedback belongs to.
+
+### Choosing a driver and reading fixed-size frames
+
+Reuse a suitable project driver first. For standard industrial protocols, prefer a maintained protocol library or vendor SDK. For custom TCP, start with .NET async I/O: use `TcpClient.ConnectAsync` or accept a client with `TcpListener.AcceptTcpClientAsync`, then use the connected client's `GetStream()`. Keep library types behind the TCP interface. Consider `System.IO.Pipelines` or a networking framework only when framing complexity or measured load warrants it.
+
+The driver below takes a `Stream` so the same code works with a live `NetworkStream` or an offline `MemoryStream`. The protocol supplies a validated, positive fixed frame size (3 for the observation above). This assumes the session starts on a frame boundary and all incoming frames have that size.
+
+```csharp
+using System;
+using System.IO;
+using System.Threading;
+using System.Threading.Tasks;
+
+public static class FixedFrameIo
+{
+    public static async Task Receive(Stream stream, int frameSize,
+        Action<ReadOnlyMemory<byte>> onFrame, CancellationToken token)
+    {
+        var frame = new byte[frameSize];
+        int filled = 0;
+        while (!token.IsCancellationRequested)
+        {
+            int count = await stream.ReadAsync(frame.AsMemory(filled), token);
+            if (count == 0) return; // EOF: discard any partial frame.
+
+            filled += count;
+            if (filled != frameSize) continue;
+
+            onFrame(frame); // Consume synchronously or copy before retaining.
+            filled = 0;
+        }
+    }
+
+    public static ValueTask Send(Stream stream, ReadOnlyMemory<byte> packet,
+        CancellationToken token) => stream.WriteAsync(packet, token);
+}
+```
+
+Run one reader per session. Only the session's serialized writer calls `Send` with an already encoded packet. The session owner handles cancellation, I/O failures and EOF; never replay pending writes on reconnect. Offline, feed `01 00` then `7B 01 00 00 01` and close the stream. Expect exactly two frames (`01 00 7B`, `01 00 00`) and no callback for the trailing byte.
 
 ### Unified entry point of the TCP module
 
