@@ -58,7 +58,8 @@ src/
     Program.cs               Reads instance configuration and registers machine types, protocols, and drivers in the DI container
     Startup/EdgeInitializer.cs  Called by the .NET Host to coordinate startup checks and shutdown
     Factory/MachineFactory.cs  Validates the instance binding and resolves the business object from the container by machine-type key
-    appsettings.json         Instance basic configuration, including logging, MQTT, PLC, and device binding
+    appsettings.json         Instance logging, MQTT, device binding, protocol and driver selection
+    Config/TcpConfig.json    Connection role, endpoint, recovery and TCP trace settings
     Config/EdgeConfig.cs     Instance identity and machine-type selection
     Config/ScraperConfig.json  Example of a scraper instance's dedicated business parameters
     Machines/
@@ -74,6 +75,8 @@ src/
         Protocol/ShipLoaderProtocolV1.cs
     Communication/Tcp/
       Config/TcpConfig.cs
+      Utils/ByteConverter.cs           Shared wire byte conversion
+      Utils/BitHelper.cs               Mask operations without machine-specific meanings
       Interface/ITcpService.cs          Unified contract for other modules to call TCP
       Service/TcpService.cs            Implements the contract and coordinates internal services
       Service/TcpConnectionService.cs  Manages connections and reconnection

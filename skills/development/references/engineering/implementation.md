@@ -462,7 +462,7 @@ The `Config/` directory at the project root holds only application-level configu
 | `Backend/Communication/Mqtt/Config/MqttConfig.cs` | The MQTT configuration section in the Backend instance's `appsettings.json` |
 | `Edge/Config/EdgeConfig.cs` | Identity and machine-type selection in the Edge instance's `appsettings.json` |
 | `Edge/Communication/Mqtt/Config/MqttConfig.cs` | The MQTT configuration section in the Edge instance's `appsettings.json` |
-| `Edge/Communication/Tcp/Config/TcpConfig.cs` | TCP parameters for the PLC connection in the Edge instance's `appsettings.json` |
+| `Edge/Communication/Tcp/Config/TcpConfig.cs` | The `Tcp` section in [Config/TcpConfig.json](../device-integration/tcp.md) for new projects; preserve existing instance paths |
 | `Edge/Machines/Scraper/Config/ScraperConfig.cs` | The scraper instance's `Config/ScraperConfig.json` |
 
 When adding a discharger configuration, check that `Edge/Machines/Discharger/Config/DischargerConfig.cs` is inside the discharger module and is not defined again at the project root. Both configuration classes are published with the same program; each instance loads only the business JSON for its own machine type.

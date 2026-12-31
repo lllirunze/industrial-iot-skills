@@ -340,6 +340,8 @@ Avoid compressing multiple checks into a nested ternary expression just to keep 
 
 ## Class length
 
+The class limit does not apply to [PLC wire layout structs](../../device-integration/plc-protocol.md). Keep the point table intact; consider nested structures only for explicitly defined regions. Parsers, builders and services still follow the class limit.
+
 By team convention, a class has at most 300 lines of effective code; at 301 lines it must be split by responsibility. Count from the class declaration's first line to the closing brace, including members and braces on their own lines. Blank lines, whitespace-only lines, and comment-only lines do not count; a code line with a trailing comment still counts as one line. Count all parts of the same `partial` class together.
 
 For example, if a scraper service handles both state updates and alarm handling and exceeds the limit, the two responsibilities can be assigned to the existing state service and alarm service respectively, with the original service keeping the call order. The following shows only the coordination method after the split.

@@ -18,6 +18,7 @@ Use when the question is "could it execute twice, how do we prove the change is 
    - To review design, code, or upgrade impact: [Review criteria](references/review/checks.md)
    - To compare legacy behavior or plan rollback: [Incremental refactoring](references/refactoring/baseline.md)
    - To design assertions or simulate reconnection: [Regression and fault injection](references/testing/matrix.md)
+   - To review Edge framing, PLC layouts, concurrent triggers or session loss: [TCP offline gates](references/testing/tcp.md)
    - To prepare an isolated environment or on-site handover: [Commissioning and stop conditions](references/commissioning/acceptance.md)
 4. Offline by default; verify only in an environment that has been approved and confirmed isolated. Start the answer with the conclusion (ready to release, blocked, or insufficient evidence); default to lightweight: order by impact and give location, evidence, consequence, recommendation, and regression cases. Distinguish verified, unverified, and requiring on-site confirmation; report coverage gaps even when there are no findings. Use the [review report, case matrix, and acceptance record](assets/templates/report.md) template only when the user requests a record or when there are many issues needing a matrix explanation; do not create records automatically.
 

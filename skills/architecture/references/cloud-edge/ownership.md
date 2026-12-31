@@ -42,10 +42,11 @@ By team convention, Backend and Edge keep site-tunable parameters outside the pr
 
 | Configuration source | What it maintains |
 |---|---|
-| Each instance's `appsettings.json` | Basic configuration such as logging and MQTT. For Edge, it also includes PLC connections, instance and device IDs, machine type, point table version, and driver |
-| `Config/<MachineType>Config.json` | Business parameters specific to this machine type. For example, the scraper's `Config/ScraperConfig.json` stores chain-speed display precision and does not duplicate the device binding |
+| Each instance's `appsettings.json` | Basic configuration such as logging and MQTT. For Edge, it also includes instance and device IDs, machine type, point table version, and driver |
+| `Config/TcpConfig.json` | General [PLC connection settings](tcp.md) for new TCP deployments; preserve existing configuration paths when upgrading |
+| `Config/<MachineType>Config.json` | Machine-specific protocol and business parameters. For example, the scraper's `Config/ScraperConfig.json` stores byte order and chain-speed display precision and does not duplicate the device binding |
 | Database | Runtime records and task parameters that require approval or version traceability. Snapshot task parameters according to business rules to avoid maintaining the same field in both files and the database |
 
 Before startup, distinguish required and optional items according to the enabled capabilities. Edge identity, device binding, machine type, point table version, driver, and required communication targets must be explicit. When they are missing or conflicting, block startup of the businesses that depend on them, while retaining independently functioning diagnostics, monitoring, and authorized stop paths. When auxiliary items such as log level are missing, explicit defaults may be used.
 
-Modify both files for one instance while offline, confirm that both categories of parameters retain their original values before restart, and then restart and validate; only that instance uses the new values.
+Modify the relevant files for one instance while offline, confirm that parameters retain their original values before restart, and then restart and validate; only that instance uses the new values.

@@ -24,7 +24,7 @@ Applies when startup cannot connect temporarily, a connection drops at runtime, 
 3. After validating connection identity, session, and required subscriptions, log recovery once, end the current wait round, and wake the related tasks. Obtain fresh observations again. Unconfirmed control commands keep their original evidence and occupancy and are not automatically resent because of reconnection.
 4. Connection attempts, delays, and readiness waits all honor host cancellation. On normal shutdown, cancel waits, stop reconnecting, and release resources. Errors that require manual correction, such as registry conflicts, must raise an explicit warning and isolate the related functionality, to avoid repeatedly connecting with a wrong configuration. Handle other unhandled exceptions as in the table above.
 
-Set these per module in the instance's `appsettings.json`. The following is a configuration fragment; the values are for demonstration only.
+Set these per module. For new projects load `Mqtt` from `appsettings.json` and `Tcp` from [Config/TcpConfig.json](../device-integration/tcp.md). Existing deployments may keep both in `appsettings.json`. This merged view shows illustrative values, not a second source of TCP settings.
 
 ```json
 {

@@ -39,6 +39,10 @@ For new projects, start with the [wire contract](skills/architecture/references/
 
 Try the [offline checks](skills/quality/references/testing/contracts.md): follow D03's position through the three channels, then distinguish zero from unavailable. For a discrepancy, [trace the first mismatch](skills/troubleshooting/references/communication/trace.md).
 
+## Edge TCP and PLC point tables
+
+Start with [session and data ownership](skills/architecture/references/cloud-edge/tcp.md). Separate [TCP framing and recovery](skills/development/references/device-integration/tcp.md) from [PLC body layouts and conversion](skills/development/references/device-integration/plc-protocol.md). Run the [offline scraper example](skills/development/references/device-integration/drivers.md#running-the-scraper-collection-flow-tests), then [review the affected cases](skills/quality/references/testing/tcp.md) or [trace an incident](skills/troubleshooting/references/communication/tcp.md). A short socket read is not a short business payload.
+
 ## Project layout: always include `docker/`, select services as needed
 
 Every new project gets a root `docker/` beside `src/`, even [without local services](skills/development/assets/docker-empty/README.md). Use [one Compose file and service-specific directories](skills/architecture/references/system-design/middleware.md). The [EMQX and TimescaleDB example](skills/development/assets/docker/README.md) is one possible selection, not a default stack. Docker initializes databases, roles and extensions; Backend owns business migrations. Extra dashboards, [offline delivery](skills/development/references/engineering/docker-offline.md) and application containers require explicit requests. Installing skills never starts services or changes Backend, Edge or Unity publishing.

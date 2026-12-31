@@ -20,6 +20,15 @@ Enter the prompts one at a time in a new session without revealing the expected 
 | quality | Will an older Edge still interoperate after we change the device enum? | Find why yesterday's D03 update disappeared. |
 | troubleshooting | D03 reported zero yesterday but the UI showed unavailable. Where did the value change? | Write a test for preserving zero. |
 
+## Edge TCP and PLC bodies (manual acceptance pending)
+
+| Expected | Positive | Counterexample |
+|---|---|---|
+| architecture | Who owns the length header and who decides whether a missing speed is usable? | Implement our agreed C# point table. |
+| development | Decode a checked scraper body and preserve missing fields in C# with offline tests. | Review whether a padded zero could authorize a start. |
+| quality | Before release, how do we prove an old queued write cannot cross TCP sessions? | Why did yesterday's connection lose a frame? |
+| troubleshooting | Yesterday D1 showed zero after a short frame. What evidence distinguishes padding from a real zero? | Design a protocol for a new machine. |
+
 ## Docker middleware (manual acceptance pending)
 
 | Expected | Positive | Counterexample |
